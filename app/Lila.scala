@@ -84,6 +84,9 @@ final class LilaComponents(
     c.result
 
   val httpFilters = Seq(
+    new lila.web.CommunityFilter(
+      configuration.getOptional[Boolean]("net.features.community").getOrElse(true)
+    ),
     new lila.web.HttpFilter(env.net, env.mode, lila.security.Mobile.LichessMobileUa.parse)
   )
 
