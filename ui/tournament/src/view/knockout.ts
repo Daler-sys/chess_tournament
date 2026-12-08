@@ -1,0 +1,122 @@
+import type { VNode } from 'snabbdom';
+
+import { hl } from 'lib/view';
+
+import {
+  knockoutPlacements,
+  matchWinner,
+  resolvePlayer,
+  type KnockoutBracket,
+  type KnockoutMatch,
+  type KnockoutPlayer,
+  type KnockoutResults,
+  type KnockoutSide,
+} from '../knockout/bracket';
+
+export type KnockoutResultHandler = (matchId: string, side: KnockoutSide) => void;
+
+const avatar = (player: KnockoutPlayer) =>
+  player.avatar
+    ? hl('img.kb-avatar', { attrs: { src: player.avatar, alt: '', loading: 'lazy' } })
+    : hl('span.kb-avatar.kb-avatar--initials', player.name.slice(0, 1));
+
+const playerRow = (
+  bracket: KnockoutBracket,
+  match: KnockoutMatch,
+  side: KnockoutSide,
+  results: KnockoutResults,
+  onResult?: KnockoutResultHandler,
+): VNode => {
+  const ref = side === 'a' ? match.a : match.b;
+  const player = resolvePlayer(bracket, ref, results);
+  const isWinner = matchWinner(match, results) === side;
+  const isBye = ref.kind === 'bye';
+  const clickable = !!player && !isBye && !!onResult;
+
+  return hl(
+    'div.kb-row',
+    {
+      class: {
+        'kb-row--winner': isWinner,
+        'kb-row--bye': isBye,
+        'kb-row--clickable': clickable,
+      },
+      on: clickable ? { click: () => onResult!(match.id, side) } : undefined,
+    },
+    player
+      ? [avatar(player), hl('span.kb-name', player.name)]
+      : [hl('span.kb-avatar.kb-avatar--empty'), hl('span.kb-name', isBye ? '—' : 'Ожидает')],
+  );
+};
+
+const matchCard = (
+  bracket: KnockoutBracket,
+  match: KnockoutMatch,
+  results: KnockoutResults,
+  onResult?: KnockoutResultHandler,
+): VNode =>
+  hl(
+    'div.kb-match',
+    { class: { 'kb-match--done': !!matchWinner(match, results) } },
+    [
+      playerRow(bracket, match, 'a', results, onResult),
+      playerRow(bracket, match, 'b', results, onResult),
+      match.places && hl('div.kb-places', `${match.places[0]}–${match.places[1]} место`),
+    ].filter(Boolean) as VNode[],
+  );
+
+const groupView = (
+  bracket: KnockoutBracket,
+  group: string,
+  label: string,
+  results: KnockoutResults,
+  onResult?: KnockoutResultHandler,
+): VNode => {
+  const matches = bracket.matches.filter(m => m.group === group);
+  const rounds = [...new Set(matches.map(m => m.round))].sort((x, y) => x - y);
+  return hl('section.kb-group', [
+    hl('h3.kb-group__title', label),
+    hl(
+      'div.kb-rounds',
+      rounds.map(round =>
+        hl(
+          'div.kb-round',
+          matches.filter(m => m.round === round).map(m => matchCard(bracket, m, results, onResult)),
+        ),
+      ),
+    ),
+  ]);
+};
+
+const standingsView = (bracket: KnockoutBracket, results: KnockoutResults): VNode | undefined => {
+  const placements = knockoutPlacements(bracket, results);
+  if (placements.size === 0) return undefined;
+  return hl(
+    'ol.kb-standings',
+    [...placements.entries()]
+      .sort(([x], [y]) => x - y)
+      .map(([place, player]) =>
+        hl('li.kb-standing', [
+          hl('span.kb-place', `${place}`),
+          avatar(player),
+          hl('span.kb-name', player.name),
+        ]),
+      ),
+  );
+};
+
+/** Renders a knockout bracket. Styling lives in css/_knockout.scss, colours are CSS variables there. */
+export const knockoutBracketView = (
+  bracket: KnockoutBracket,
+  results: KnockoutResults = {},
+  onResult?: KnockoutResultHandler,
+): VNode => {
+  const groups: { group: string; label: string }[] = [];
+  for (const m of bracket.matches) {
+    if (!groups.some(g => g.group === m.group)) groups.push({ group: m.group, label: m.label });
+  }
+  return hl('div.knockout-bracket', [
+    ...groups.map(g => groupView(bracket, g.group, g.label, results, onResult)),
+    standingsView(bracket, results),
+  ]);
+};

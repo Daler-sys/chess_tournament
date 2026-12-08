@@ -1,0 +1,137 @@
+// Knockout bracket theme: change the look of the bracket here only.
+$kb-card-bg: $c-bg-low;
+$kb-card-border: $c-border;
+$kb-row-divider: $c-border;
+$kb-winner-bg: color-mix(in oklab, $c-secondary 18%, $c-bg-low);
+$kb-winner-accent: $c-secondary;
+$kb-title-color: $c-font-dim;
+$kb-avatar-size: 2rem;
+$kb-avatar-bg: $c-bg-zebra;
+$kb-card-width: 13rem;
+$kb-card-radius: 0.5rem;
+
+.knockout-bracket {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  overflow-x: auto;
+
+  .kb-group__title {
+    margin-bottom: 0.5rem;
+    font-size: 1rem;
+    font-weight: 700;
+    color: $kb-title-color;
+  }
+
+  .kb-rounds {
+    display: flex;
+    gap: 1.5rem;
+    align-items: stretch;
+  }
+
+  .kb-round {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    gap: 0.75rem;
+  }
+
+  .kb-match {
+    width: $kb-card-width;
+    background: $kb-card-bg;
+    border: 1px solid $kb-card-border;
+    border-radius: $kb-card-radius;
+    overflow: hidden;
+  }
+
+  .kb-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding: 0.35rem 0.6rem;
+
+    & + & {
+      border-top: 1px solid $kb-row-divider;
+    }
+
+    &--winner {
+      background: $kb-winner-bg;
+      box-shadow: inset 3px 0 0 $kb-winner-accent;
+      font-weight: 700;
+    }
+
+    &--bye {
+      opacity: 0.5;
+    }
+
+    &--clickable {
+      cursor: pointer;
+
+      &:hover {
+        background: color-mix(in oklab, $kb-winner-accent 10%, $kb-card-bg);
+      }
+    }
+  }
+
+  .kb-avatar {
+    flex: 0 0 $kb-avatar-size;
+    width: $kb-avatar-size;
+    height: $kb-avatar-size;
+    border-radius: 50%;
+    object-fit: cover;
+    background: $kb-avatar-bg;
+
+    &--initials {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+    }
+
+    &--empty {
+      display: inline-block;
+      border: 1px dashed $kb-card-border;
+      background: transparent;
+    }
+  }
+
+  .kb-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .kb-places {
+    padding: 0.2rem 0.6rem;
+    font-size: 0.75rem;
+    color: $kb-title-color;
+    border-top: 1px solid $kb-row-divider;
+  }
+
+  .kb-standings {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  .kb-standing {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .kb-place {
+    min-width: 1.5rem;
+    font-weight: 700;
+    text-align: right;
+  }
+
+  @media (max-width: 560px) {
+    .kb-match {
+      width: 10.5rem;
+    }
+  }
+}

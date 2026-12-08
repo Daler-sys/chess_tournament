@@ -1,0 +1,167 @@
+export interface KnockoutPlayer {
+  id: string;
+  name: string;
+  avatar?: string;
+}
+
+export type KnockoutRef =
+  | { kind: 'player'; player: KnockoutPlayer }
+  | { kind: 'bye' }
+  | { kind: 'winner'; match: string }
+  | { kind: 'loser'; match: string };
+
+export type KnockoutSide = 'a' | 'b';
+
+export interface KnockoutMatch {
+  id: string;
+  group: string;
+  label: string;
+  round: number;
+  a: KnockoutRef;
+  b: KnockoutRef;
+  /** Places awarded to the winner and the loser; set only on the final match of a group. */
+  places?: [number, number];
+}
+
+export interface KnockoutPlace {
+  place: number;
+  ref: KnockoutRef;
+}
+
+export interface KnockoutBracket {
+  players: KnockoutPlayer[];
+  matches: KnockoutMatch[];
+  singles: KnockoutPlace[];
+}
+
+export type KnockoutResults = Record<string, KnockoutSide>;
+
+const BYE: KnockoutRef = { kind: 'bye' };
+
+const nextPowerOfTwo = (n: number): number => {
+  let size = 1;
+  while (size < n) size *= 2;
+  return size;
+};
+
+/** Standard seeding order: 1 vs last, 2 vs second last, ... Returns 1-based seeds. */
+const seedOrder = (size: number): number[] =>
+  size === 1 ? [1] : seedOrder(size / 2).flatMap(seed => [seed, size + 1 - seed]);
+
+const isBye = (match: KnockoutMatch) => match.a.kind === 'bye' || match.b.kind === 'bye';
+
+const buildGroup = (
+  refs: KnockoutRef[],
+  base: number,
+  group: string,
+  label: string,
+  matches: KnockoutMatch[],
+  singles: KnockoutPlace[],
+): void => {
+  if (refs.length === 0) return;
+  if (refs.length === 1) {
+    singles.push({ place: base, ref: refs[0] });
+    return;
+  }
+
+  const order = seedOrder(nextPowerOfTwo(refs.length));
+  let entrants = order.map(seed => (seed <= refs.length ? refs[seed - 1] : BYE));
+
+  for (let round = 1; entrants.length > 1; round++) {
+    const roundMatches: KnockoutMatch[] = [];
+    const winners: KnockoutRef[] = [];
+
+    for (let i = 0; i < entrants.length; i += 2) {
+      const match: KnockoutMatch = {
+        id: `${group}-r${round}-m${i / 2 + 1}`,
+        group,
+        label,
+        round,
+        a: entrants[i],
+        b: entrants[i + 1],
+      };
+      roundMatches.push(match);
+      matches.push(match);
+      winners.push({ kind: 'winner', match: match.id });
+    }
+
+    if (winners.length === 1) {
+      roundMatches[0].places = [base, base + 1];
+    } else {
+      const losers = roundMatches
+        .filter(m => !isBye(m))
+        .map(m => ({ kind: 'loser', match: m.id }) as KnockoutRef);
+      const subBase = base + roundMatches.length;
+      const subLabel = `Места ${subBase}–${subBase + losers.length - 1}`;
+      buildGroup(losers, subBase, `${group}.${round}`, subLabel, matches, singles);
+    }
+
+    entrants = winners;
+  }
+};
+
+export const buildKnockout = (players: KnockoutPlayer[]): KnockoutBracket => {
+  const matches: KnockoutMatch[] = [];
+  const singles: KnockoutPlace[] = [];
+  const refs = players.map(player => ({ kind: 'player', player }) as KnockoutRef);
+  buildGroup(refs, 1, 'main', 'Основная сетка', matches, singles);
+  return { players, matches, singles };
+};
+
+const matchById = (bracket: KnockoutBracket) => new Map(bracket.matches.map(m => [m.id, m]));
+
+const opposite = (side: KnockoutSide): KnockoutSide => (side === 'a' ? 'b' : 'a');
+
+/** Which side advances. A bye always loses, so the other side wins without a result. */
+export const matchWinner = (match: KnockoutMatch, results: KnockoutResults): KnockoutSide | undefined => {
+  if (match.a.kind === 'bye') return 'b';
+  if (match.b.kind === 'bye') return 'a';
+  return results[match.id];
+};
+
+const resolveRef = (
+  ref: KnockoutRef,
+  byId: Map<string, KnockoutMatch>,
+  results: KnockoutResults,
+): KnockoutPlayer | undefined => {
+  if (ref.kind === 'player') return ref.player;
+  if (ref.kind === 'bye') return undefined;
+  const match = byId.get(ref.match);
+  if (!match) return undefined;
+  const winner = matchWinner(match, results);
+  if (!winner) return undefined;
+  const side = ref.kind === 'winner' ? winner : opposite(winner);
+  return resolveRef(side === 'a' ? match.a : match.b, byId, results);
+};
+
+export const resolvePlayer = (bracket: KnockoutBracket, ref: KnockoutRef, results: KnockoutResults) =>
+  resolveRef(ref, matchById(bracket), results);
+
+/** Final places (1 = winner) for every player whose place is already decided. */
+export const knockoutPlacements = (
+  bracket: KnockoutBracket,
+  results: KnockoutResults,
+): Map<number, KnockoutPlayer> => {
+  const byId = matchById(bracket);
+  const out = new Map<number, KnockoutPlayer>();
+
+  for (const match of bracket.matches) {
+    if (!match.places) continue;
+    const winner = matchWinner(match, results);
+    if (!winner) continue;
+    const [winPlace, losePlace] = match.places;
+    const winRef = winner === 'a' ? match.a : match.b;
+    const loseRef = winner === 'a' ? match.b : match.a;
+    const winPlayer = resolveRef(winRef, byId, results);
+    const losePlayer = resolveRef(loseRef, byId, results);
+    if (winPlayer) out.set(winPlace, winPlayer);
+    if (losePlayer) out.set(losePlace, losePlayer);
+  }
+
+  for (const single of bracket.singles) {
+    const player = resolveRef(single.ref, byId, results);
+    if (player) out.set(single.place, player);
+  }
+
+  return out;
+};
