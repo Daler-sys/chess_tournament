@@ -46,6 +46,7 @@ final class Env(
   private val playerColl = CollName("tournament_player")
   lazy val tournamentRepo = TournamentRepo(db(CollName("tournament2")), playerColl)
   lazy val pairingRepo = PairingRepo(db(CollName("tournament_pairing")))
+  lazy val knockoutRepo = knockout.KnockoutRepo(db(CollName("tournament_knockout")))
   lazy val playerRepo = PlayerRepo(db(playerColl))
   private lazy val leaderboardRepo = LeaderboardRepo(db(CollName("tournament_leaderboard")))
 
