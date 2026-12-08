@@ -38,7 +38,9 @@ final private[round] class Drawer(
       .dmap(_.flatten.headOption)
 
   def apply(pov: Pov, confirm: Boolean)(using GameProxy): Fu[Events] =
-    if confirm then yes(pov) else no(pov)
+    if pov.game.hasRule(_.noDraw) then fuccess(List(Event.ReloadOwner))
+    else if confirm then yes(pov)
+    else no(pov)
 
   def yes(pov: Pov)(using proxy: GameProxy): Fu[Events] = pov.game.drawable.so:
     pov match

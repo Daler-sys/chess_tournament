@@ -20,6 +20,7 @@ export interface GameData {
 export interface Game {
   id: string;
   status: Status;
+  noDraw?: boolean;
   player: Color;
   turns: number;
   fen: FEN;

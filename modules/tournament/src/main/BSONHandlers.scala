@@ -77,7 +77,8 @@ object BSONHandlers:
         spotlight = r.getO[Spotlight]("spotlight"),
         description = r.strO("description"),
         payouts = r.getO[Payouts]("payouts"),
-        hasChat = r.boolO("chat").getOrElse(true)
+        hasChat = r.boolO("chat").getOrElse(true),
+        knockout = r.boolD("knockout")
       )
       if false && tour.realNames then tour.copy(conditions = conditions.withPublicTitle) else tour
 
@@ -106,7 +107,8 @@ object BSONHandlers:
         "spotlight" -> o.spotlight,
         "description" -> o.description,
         "payouts" -> o.payouts,
-        "chat" -> (!o.hasChat).option(false)
+        "chat" -> (!o.hasChat).option(false),
+        "knockout" -> w.boolO(o.knockout)
       )
 
   given BSON[Player] with

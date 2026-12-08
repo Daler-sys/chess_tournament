@@ -36,7 +36,8 @@ case class Tournament(
     spotlight: Option[Spotlight] = None,
     description: Option[String] = None,
     payouts: Option[Payouts] = None,
-    hasChat: Boolean = true
+    hasChat: Boolean = true,
+    knockout: Boolean = false
 ) extends lila.core.tournament.Tournament:
 
   def isCreated = status == Status.created
