@@ -30,7 +30,7 @@ final class TournamentApi(
     gameRepo: lila.core.game.GameRepo,
     playerRepo: PlayerRepo,
     pairingRepo: PairingRepo,
-    knockoutRepo: knockout.KnockoutRepo,
+    knockoutApi: knockout.KnockoutApi,
     tournamentRepo: TournamentRepo,
     apiJsonView: ApiJsonView,
     autoPairing: AutoPairing,
@@ -212,20 +212,11 @@ final class TournamentApi(
     Parallel(oldTour.id, "start")(cached.tourCache.created): tour =>
       for
         _ <- tournamentRepo.setStatus(tour.id, Status.started)
-        _ <- if tour.knockout then startKnockout(tour) else funit
+        _ <- if tour.knockout then knockoutApi.start(tour) else funit
       yield
         cached.tourCache.clear(tour.id)
         socket.reload(tour.id)
         publish()
-
-  private def startKnockout(tour: Tournament): Funit =
-    playerRepo
-      .activePlayers(tour.id)
-      .flatMap: players =>
-        knockoutRepo.insert(
-          tour.id,
-          knockout.KnockoutBracket.build(players.map(_.userId), ps => scala.util.Random.shuffle(ps))
-        )
 
   private[tournament] def destroy(tour: Tournament): Funit = for
     _ <- tournamentRepo.remove(tour).void
@@ -478,6 +469,9 @@ final class TournamentApi(
         }
 
   private[tournament] def finishGame(game: Game): Funit =
+    knockoutApi.onGameFinished(game).flatMap(_ => finishTournamentGame(game))
+
+  private def finishTournamentGame(game: Game): Funit =
     game.tournamentId.so: tourId =>
       pairingRepo
         .finishAndGet(game)
