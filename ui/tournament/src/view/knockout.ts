@@ -49,21 +49,41 @@ const playerRow = (
   );
 };
 
+const stalemateNote = (
+  bracket: KnockoutBracket,
+  match: KnockoutMatch,
+  results: KnockoutResults,
+): string | undefined => {
+  const outcome = results[match.id];
+  if (outcome?.kind !== 'stalemate') return undefined;
+  const blitz = outcome.blitz;
+  if (!blitz) return 'Пат — блиц 1 мин. каждому';
+  if (blitz.result === 'stalemate') return 'Блиц тоже пат — победа чёрным';
+  if (blitz.result === undefined) {
+    const black = resolvePlayer(bracket, blitz.blackSide === 'a' ? match.a : match.b, results);
+    return `Блиц 1 мин. каждому, чёрные — ${black?.name ?? '?'}`;
+  }
+  return undefined;
+};
+
 const matchCard = (
   bracket: KnockoutBracket,
   match: KnockoutMatch,
   results: KnockoutResults,
   onResult?: KnockoutResultHandler,
-): VNode =>
-  hl(
+): VNode => {
+  const note = stalemateNote(bracket, match, results);
+  return hl(
     'div.kb-match',
     { class: { 'kb-match--done': !!matchWinner(match, results) } },
     [
       playerRow(bracket, match, 'a', results, onResult),
       playerRow(bracket, match, 'b', results, onResult),
+      note && hl('div.kb-note', note),
       match.places && hl('div.kb-places', `${match.places[0]}–${match.places[1]} место`),
     ].filter(Boolean) as VNode[],
   );
+};
 
 const groupView = (
   bracket: KnockoutBracket,

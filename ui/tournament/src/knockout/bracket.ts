@@ -34,7 +34,19 @@ export interface KnockoutBracket {
   singles: KnockoutPlace[];
 }
 
-export type KnockoutResults = Record<string, KnockoutSide>;
+/** Blitz after a stalemate: 1 minute each. If it also ends in stalemate, black wins. */
+export interface KnockoutBlitz {
+  /** Random at blitz start; the side that plays black. */
+  blackSide: KnockoutSide;
+  /** Winner side, or 'stalemate' (black wins). Undefined while the blitz is still running. */
+  result?: KnockoutSide | 'stalemate';
+}
+
+export type KnockoutOutcome =
+  | { kind: 'win'; side: KnockoutSide }
+  | { kind: 'stalemate'; blitz?: KnockoutBlitz };
+
+export type KnockoutResults = Record<string, KnockoutOutcome>;
 
 const BYE: KnockoutRef = { kind: 'bye' };
 
@@ -116,8 +128,17 @@ const opposite = (side: KnockoutSide): KnockoutSide => (side === 'a' ? 'b' : 'a'
 export const matchWinner = (match: KnockoutMatch, results: KnockoutResults): KnockoutSide | undefined => {
   if (match.a.kind === 'bye') return 'b';
   if (match.b.kind === 'bye') return 'a';
-  return results[match.id];
+  const outcome = results[match.id];
+  if (!outcome) return undefined;
+  if (outcome.kind === 'win') return outcome.side;
+  const blitz = outcome.blitz;
+  if (!blitz || blitz.result === undefined) return undefined;
+  return blitz.result === 'stalemate' ? blitz.blackSide : blitz.result;
 };
+
+/** Random colour for the blitz game after a stalemate. */
+export const drawBlitzBlack = (random: () => number = Math.random): KnockoutSide =>
+  random() < 0.5 ? 'a' : 'b';
 
 const resolveRef = (
   ref: KnockoutRef,
