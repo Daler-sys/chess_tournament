@@ -27,6 +27,22 @@ class KnockoutBracketTest extends munit.FunSuite:
     assertEquals(placeMatches(plan), Set(1 -> 2))
     assertEquals(plan.singles.map(_.place), List(3))
 
+  test("a draw in the bracket game starts a blitz"):
+    assertEquals(KnockoutBracket.winnerOf(None, Some(UserId("black")), isBlitz = false), None)
+
+  test("a draw in the blitz is a win for black"):
+    assertEquals(KnockoutBracket.winnerOf(None, Some(UserId("black")), isBlitz = true), Some(UserId("black")))
+
+  test("a decisive game keeps its winner in both games"):
+    assertEquals(
+      KnockoutBracket.winnerOf(Some(UserId("white")), Some(UserId("black")), isBlitz = false),
+      Some(UserId("white"))
+    )
+    assertEquals(
+      KnockoutBracket.winnerOf(Some(UserId("white")), Some(UserId("black")), isBlitz = true),
+      Some(UserId("white"))
+    )
+
   test("round 1 pairs follow the given order"):
     val plan = KnockoutBracket.build(players(4), keepOrder)
     val round1 = plan.matches.filter(m => m.group == "main" && m.round == 1).map(m => (m.a, m.b))

@@ -13,6 +13,7 @@ final class KnockoutRepo(coll: Coll)(using Executor):
 
   case class MatchDoc(
       docId: String,
+      tourId: TourId,
       a: String,
       b: String,
       winnerTo: Option[String],
@@ -20,6 +21,7 @@ final class KnockoutRepo(coll: Coll)(using Executor):
       loserTo: Option[String],
       loserSide: Option[String],
       gameId: Option[GameId],
+      blitzGameId: Option[GameId],
       winner: Option[UserId]
   ):
     def playerA: Option[UserId] = player(a)
@@ -76,10 +78,20 @@ final class KnockoutRepo(coll: Coll)(using Executor):
       .dmap(_.flatMap(readMatch))
 
   def findByGame(gameId: GameId): Fu[Option[MatchDoc]] =
-    coll.find(bdoc("gid" -> gameId)).one[Bdoc].dmap(_.flatMap(readMatch))
+    coll
+      .find(bdoc("$or" -> List(bdoc("gid" -> gameId), bdoc("bgid" -> gameId))))
+      .one[Bdoc]
+      .dmap(_.flatMap(readMatch))
 
   def setGame(docId: String, gameId: GameId): Funit =
     coll.update.one(bdoc("_id" -> docId), set("gid" -> gameId)).void
+
+  def setBlitzGame(docId: String, gameId: GameId): Funit =
+    coll.update.one(bdoc("_id" -> docId), set("bgid" -> gameId)).void
+
+  /** An aborted game did not happen: the match can be played again. */
+  def clearGames(docId: String): Funit =
+    coll.update.one(bdoc("_id" -> docId), unset("gid", "bgid")).void
 
   def setWinner(docId: String, winner: UserId): Funit =
     coll.update.one(bdoc("_id" -> docId), set("win" -> winner)).void
@@ -90,10 +102,12 @@ final class KnockoutRepo(coll: Coll)(using Executor):
   private def readMatch(doc: Bdoc): Option[MatchDoc] =
     for
       id <- doc.getAsOpt[String]("_id")
+      tourId <- doc.getAsOpt[TourId]("tid")
       a <- doc.getAsOpt[String]("a")
       b <- doc.getAsOpt[String]("b")
     yield MatchDoc(
       docId = id,
+      tourId = tourId,
       a = a,
       b = b,
       winnerTo = doc.getAsOpt[String]("wt"),
@@ -101,6 +115,7 @@ final class KnockoutRepo(coll: Coll)(using Executor):
       loserTo = doc.getAsOpt[String]("lt"),
       loserSide = doc.getAsOpt[String]("ls"),
       gameId = doc.getAsOpt[GameId]("gid"),
+      blitzGameId = doc.getAsOpt[GameId]("bgid"),
       winner = doc.getAsOpt[UserId]("win")
     )
 

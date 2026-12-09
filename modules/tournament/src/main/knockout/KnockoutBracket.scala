@@ -30,6 +30,10 @@ object KnockoutBracket:
 
   case class Plan(matches: List[Match], singles: List[Single])
 
+  /** Who advances after a game. A draw in the bracket game starts a blitz; a draw in the blitz is a win for black. */
+  def winnerOf(winner: Option[UserId], black: Option[UserId], isBlitz: Boolean): Option[UserId] =
+    winner.orElse(if isBlitz then black else None)
+
   def build(players: List[UserId], random: List[UserId] => List[UserId]): Plan =
     val (matches, singles) = group(random(players).map(Slot.Player(_)), 1, "main", "Основная сетка")
     Plan(matches, singles)
