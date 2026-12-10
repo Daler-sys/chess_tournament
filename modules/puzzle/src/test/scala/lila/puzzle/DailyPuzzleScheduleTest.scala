@@ -32,6 +32,15 @@ class DailyPuzzleScheduleTest extends munit.FunSuite:
       Instant.parse("2026-12-10T00:00:00Z")
     )
 
+  test("isCurrentDay includes exactly midnight"):
+    val now = Instant.parse("2026-12-10T00:01:00Z")
+    assert(DailyPuzzleSchedule.isCurrentDay(Instant.parse("2026-12-10T00:00:00Z"), now))
+
+  test("isCurrentDay excludes previous and next days"):
+    val now = Instant.parse("2026-12-10T12:00:00Z")
+    assert(!DailyPuzzleSchedule.isCurrentDay(Instant.parse("2026-12-09T23:59:59Z"), now))
+    assert(!DailyPuzzleSchedule.isCurrentDay(Instant.parse("2026-12-11T00:00:00Z"), now))
+
   test("same day throughout the day"):
     val start = Instant.parse("2026-12-09T00:00:00Z")
     val end = Instant.parse("2026-12-09T23:59:59Z")
