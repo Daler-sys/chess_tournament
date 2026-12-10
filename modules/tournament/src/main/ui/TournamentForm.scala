@@ -202,6 +202,17 @@ final class TournamentForm(val helpers: Helpers, showUi: TournamentShow)(
           half = true
         ),
         form3.hiddenFalse(form.prefix("hasChat"))
+      ),
+      form3.split(
+        form3.checkboxGroup(
+          form.prefix("knockout"),
+          raw("Турнир на выбывание"),
+          help = raw(
+            "Олимпийская система: проигравший выбывает, но доигрывает за лучшее возможное место. Пат — блиц 1+0."
+          ).some,
+          half = true
+        ),
+        form3.hiddenFalse(form.prefix("knockout"))
       )
     )
 

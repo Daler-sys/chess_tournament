@@ -9,29 +9,37 @@ import lila.db.dsl.{ *, given }
 
 import KnockoutBracket.*
 
-final class KnockoutRepo(coll: Coll)(using Executor):
+case class MatchDoc(
+    docId: String,
+    tourId: TourId,
+    group: String,
+    label: String,
+    round: Int,
+    a: String,
+    b: String,
+    places: Option[(Int, Int)],
+    winnerTo: Option[String],
+    winnerSide: Option[String],
+    loserTo: Option[String],
+    loserSide: Option[String],
+    gameId: Option[GameId],
+    blitzGameId: Option[GameId],
+    blitzBlack: Option[String],
+    blitzDraw: Boolean,
+    winner: Option[UserId]
+):
+  def playerA: Option[UserId] = player(a)
+  def playerB: Option[UserId] = player(b)
+  private def player(s: String): Option[UserId] = Option.when(s.startsWith("p:"))(UserId(s.stripPrefix("p:")))
 
-  case class MatchDoc(
-      docId: String,
-      tourId: TourId,
-      a: String,
-      b: String,
-      winnerTo: Option[String],
-      winnerSide: Option[String],
-      loserTo: Option[String],
-      loserSide: Option[String],
-      gameId: Option[GameId],
-      blitzGameId: Option[GameId],
-      winner: Option[UserId]
-  ):
-    def playerA: Option[UserId] = player(a)
-    def playerB: Option[UserId] = player(b)
-    private def player(s: String): Option[UserId] = Option.when(s.startsWith("p:"))(UserId(s.stripPrefix("p:")))
+case class SingleDoc(place: Int, slot: String)
+
+final class KnockoutRepo(coll: Coll)(using Executor):
 
   def insert(tourId: TourId, plan: Plan): Funit =
     val byId = plan.matches.map(m => m.id -> m).toMap
-    val winnerLinks = links(plan, byId, isWinner = true)
-    val loserLinks = links(plan, byId, isWinner = false)
+    val winnerLinks = links(plan, isWinner = true)
+    val loserLinks = links(plan, isWinner = false)
     val matchDocs = plan.matches.map: m =>
       val (wTo, wSide) = winnerLinks.getOrElse(m.id, (None, None))
       val (lTo, lSide) = loserLinks.getOrElse(m.id, (None, None))
@@ -58,6 +66,20 @@ final class KnockoutRepo(coll: Coll)(using Executor):
       )
     coll.insert.many(matchDocs ++ singleDocs).void
 
+  def all(tourId: TourId): Fu[(List[MatchDoc], List[SingleDoc])] =
+    coll
+      .find(bdoc("tid" -> tourId))
+      .cursor[Bdoc]()
+      .listAll()
+      .dmap: docs =>
+        val matches = docs.filter(_.contains("r")).flatMap(readMatch)
+        val singles = docs.flatMap: d =>
+          for
+            place <- d.getAsOpt[Int]("place")
+            slot <- d.getAsOpt[String]("s")
+          yield SingleDoc(place, slot)
+        (matches, singles)
+
   def removeByTour(tourId: TourId): Funit =
     coll.delete.one(bdoc("tid" -> tourId)).void
 
@@ -77,21 +99,50 @@ final class KnockoutRepo(coll: Coll)(using Executor):
       .listAll()
       .dmap(_.flatMap(readMatch))
 
+  /** The game a player is currently playing in this knockout tournament. */
+  def currentGameId(tourId: TourId, userId: UserId): Fu[Option[GameId]] =
+    coll
+      .find(
+        bdoc(
+          "tid" -> tourId,
+          "win" -> bdoc("$exists" -> false),
+          "$or" -> List(bdoc("a" -> s"p:${userId.value}"), bdoc("b" -> s"p:${userId.value}"))
+        )
+      )
+      .one[Bdoc]
+      .dmap(_.flatMap(readMatch).flatMap(m => m.blitzGameId.orElse(m.gameId)))
+
   def findByGame(gameId: GameId): Fu[Option[MatchDoc]] =
     coll
       .find(bdoc("$or" -> List(bdoc("gid" -> gameId), bdoc("bgid" -> gameId))))
       .one[Bdoc]
       .dmap(_.flatMap(readMatch))
 
-  def setGame(docId: String, gameId: GameId): Funit =
-    coll.update.one(bdoc("_id" -> docId), set("gid" -> gameId)).void
+  /** Only the first caller gets to create the game of a match. */
+  def claimGame(docId: String, gameId: GameId): Fu[Boolean] =
+    coll.update
+      .one(bdoc("_id" -> docId, "gid" -> bdoc("$exists" -> false)), set("gid" -> gameId))
+      .map(_.n == 1)
 
-  def setBlitzGame(docId: String, gameId: GameId): Funit =
-    coll.update.one(bdoc("_id" -> docId), set("bgid" -> gameId)).void
+  def claimBlitzGame(docId: String, gameId: GameId, blackSide: String): Fu[Boolean] =
+    coll.update
+      .one(
+        bdoc("_id" -> docId, "bgid" -> bdoc("$exists" -> false)),
+        set("bgid" -> gameId, "bblack" -> blackSide) ++ unset("bdraw")
+      )
+      .map(_.n == 1)
+
+  /** The blitz ended in a draw too, so black was awarded the match. */
+  def setBlitzDraw(docId: String): Funit =
+    coll.update.one(bdoc("_id" -> docId), set("bdraw" -> true)).void
 
   /** An aborted game did not happen: the match can be played again. */
   def clearGames(docId: String): Funit =
-    coll.update.one(bdoc("_id" -> docId), unset("gid", "bgid")).void
+    coll.update.one(bdoc("_id" -> docId), unset("gid", "bgid", "bblack", "bdraw")).void
+
+  /** An aborted blitz keeps the bracket game and replay only the blitz. */
+  def clearBlitz(docId: String): Funit =
+    coll.update.one(bdoc("_id" -> docId), unset("bgid", "bblack", "bdraw")).void
 
   def setWinner(docId: String, winner: UserId): Funit =
     coll.update.one(bdoc("_id" -> docId), set("win" -> winner)).void
@@ -108,14 +159,20 @@ final class KnockoutRepo(coll: Coll)(using Executor):
     yield MatchDoc(
       docId = id,
       tourId = tourId,
+      group = doc.getAsOpt[String]("g") | "",
+      label = doc.getAsOpt[String]("l") | "",
+      round = doc.getAsOpt[Int]("r") | 1,
       a = a,
       b = b,
+      places = doc.getAsOpt[List[Int]]("p").collect { case List(first, second) => (first, second) },
       winnerTo = doc.getAsOpt[String]("wt"),
       winnerSide = doc.getAsOpt[String]("ws"),
       loserTo = doc.getAsOpt[String]("lt"),
       loserSide = doc.getAsOpt[String]("ls"),
       gameId = doc.getAsOpt[GameId]("gid"),
       blitzGameId = doc.getAsOpt[GameId]("bgid"),
+      blitzBlack = doc.getAsOpt[String]("bblack"),
+      blitzDraw = doc.getAsOpt[Boolean]("bdraw") | false,
       winner = doc.getAsOpt[UserId]("win")
     )
 
@@ -124,7 +181,6 @@ final class KnockoutRepo(coll: Coll)(using Executor):
   /** For every match: the match and side its winner (or loser) feeds into. */
   private def links(
       plan: Plan,
-      byId: Map[String, Match],
       isWinner: Boolean
   ): Map[String, (Option[String], Option[String])] =
     val pairs = for

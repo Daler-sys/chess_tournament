@@ -222,6 +222,7 @@ final class TournamentApi(
     _ <- tournamentRepo.remove(tour).void
     _ <- pairingRepo.removeByTour(tour.id)
     _ <- playerRepo.removeByTour(tour.id)
+    _ <- knockoutApi.removeByTour(tour.id)
   yield
     cached.tourCache.clear(tour.id)
     publish()
@@ -232,14 +233,16 @@ final class TournamentApi(
       pairingRepo
         .count(tour.id)
         .flatMap:
-          case 0 => destroy(tour)
+          case 0 if !tour.knockout => destroy(tour)
           case _ =>
             for
               _ <- tournamentRepo.setStatus(tour.id, Status.finished)
               _ <- playerRepo.unWithdraw(tour.id)
               _ <- pairingRepo.removePlaying(tour.id)
-              winner <- playerRepo.winner(tour.id)
-              _ <- winner.so(p => tournamentRepo.setWinnerId(tour.id, p.userId))
+              winner <-
+                if tour.knockout then knockoutApi.champion(tour)
+                else playerRepo.winner(tour.id).map(_.map(_.userId))
+              _ <- winner.so(uid => tournamentRepo.setWinnerId(tour.id, uid))
             yield
               cached.tourCache.clear(tour.id)
               callbacks.clearJsonViewCache(tour)
@@ -327,6 +330,7 @@ final class TournamentApi(
         .find(tour.id, me)
         .flatMap: prevPlayer =>
           if me.marks.arenaBan then fuccess(JoinResult.ArenaBanned)
+          else if tour.knockout && tour.isStarted && prevPlayer.isEmpty then fuccess(JoinResult.Closed)
           else if me.marks.prizeban && tour.hasPrize then fuccess(JoinResult.PrizeBanned)
           else if prevPlayer.isEmpty && !initialJoin.hit(
               me.userId,
@@ -469,7 +473,23 @@ final class TournamentApi(
         }
 
   private[tournament] def finishGame(game: Game): Funit =
-    knockoutApi.onGameFinished(game).flatMap(_ => finishTournamentGame(game))
+    knockoutApi
+      .onGameFinished(game)
+      .flatMap: isKnockout =>
+        finishTournamentGame(game).flatMap(_ => if isKnockout then finishKnockoutIfComplete(game) else funit)
+
+  /** A knockout tournament ends as soon as the bracket has no more games to play. */
+  private def finishKnockoutIfComplete(game: Game): Funit =
+    game.tournamentId.so: tourId =>
+      tournamentRepo
+        .byId(tourId)
+        .flatMap:
+          case Some(tour) if tour.knockout && tour.isStarted =>
+            knockoutApi
+              .isComplete(tour)
+              .flatMap: complete =>
+                if complete then finish(tour) else funit
+          case _ => funit
 
   private def finishTournamentGame(game: Game): Funit =
     game.tournamentId.so: tourId =>

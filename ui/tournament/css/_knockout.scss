@@ -124,6 +124,30 @@ $kb-card-radius: 0.5rem;
     list-style: none;
   }
 
+  .kb-champion {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid $kb-card-border;
+    border-radius: $kb-card-radius;
+    background: $kb-winner-bg;
+
+    &__name {
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    &__label {
+      margin-left: auto;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: $kb-winner-accent;
+    }
+  }
+
   .kb-standing {
     display: flex;
     align-items: center;
@@ -140,5 +164,16 @@ $kb-card-radius: 0.5rem;
     .kb-match {
       width: 10.5rem;
     }
+  }
+}
+
+.kb-section {
+  margin: 1rem 0 1.5rem;
+
+  &__title {
+    margin-bottom: 0.75rem;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: $kb-title-color;
   }
 }

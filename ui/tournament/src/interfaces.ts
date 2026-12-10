@@ -1,5 +1,7 @@
 import type { LiconValue } from 'lib/licon';
 
+import type { KnockoutServerData } from './knockout/bracket';
+
 export interface StandingPlayer extends SimplePlayer {
   id: string;
   withdraw?: boolean;
@@ -35,6 +37,7 @@ export interface TournamentData {
   id: string;
   socketVersion: number;
   fullName: string;
+  knockout?: KnockoutServerData;
   teamBattle?: TeamBattle;
   teamStanding?: RankedTeam[];
   myTeam?: RankedTeam;

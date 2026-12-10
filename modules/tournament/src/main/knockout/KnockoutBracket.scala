@@ -3,7 +3,8 @@ package knockout
 
 import lila.core.userId.UserId
 
-/** Single elimination bracket with consolation places. Round 1 pairs are random, later rounds follow the tree.
+/** Single elimination bracket with consolation places. Round 1 pairs are random, later rounds follow the
+  * tree.
   *
   * Losers of each round play a sub-bracket for the places right below the winners of that round.
   */
@@ -30,7 +31,9 @@ object KnockoutBracket:
 
   case class Plan(matches: List[Match], singles: List[Single])
 
-  /** Who advances after a game. A draw in the bracket game starts a blitz; a draw in the blitz is a win for black. */
+  /** Who advances after a game. A draw in the bracket game starts a blitz; a draw in the blitz is a win for
+    * black.
+    */
   def winnerOf(winner: Option[UserId], black: Option[UserId], isBlitz: Boolean): Option[UserId] =
     winner.orElse(if isBlitz then black else None)
 

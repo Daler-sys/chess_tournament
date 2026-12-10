@@ -1,11 +1,12 @@
 export interface KnockoutPlayer {
   id: string;
   name: string;
-  avatar?: string;
+  title?: string;
+  flair?: string;
 }
 
 export type KnockoutRef =
-  | { kind: 'player'; player: KnockoutPlayer }
+  | { kind: 'player'; id: string }
   | { kind: 'bye' }
   | { kind: 'winner'; match: string }
   | { kind: 'loser'; match: string };
@@ -115,12 +116,54 @@ const buildGroup = (
 export const buildKnockout = (players: KnockoutPlayer[]): KnockoutBracket => {
   const matches: KnockoutMatch[] = [];
   const singles: KnockoutPlace[] = [];
-  const refs = players.map(player => ({ kind: 'player', player }) as KnockoutRef);
+  const refs = players.map(player => ({ kind: 'player', id: player.id }) as KnockoutRef);
   buildGroup(refs, 1, 'main', 'Основная сетка', matches, singles);
   return { players, matches, singles };
 };
 
+/** Data stored by the server in the tournament JSON. */
+export interface KnockoutServerRef {
+  kind: 'player' | 'bye' | 'winner' | 'loser';
+  id?: string;
+  match?: string;
+}
+
+export interface KnockoutServerData {
+  players: KnockoutPlayer[];
+  matches: {
+    id: string;
+    group: string;
+    label: string;
+    round: number;
+    a: KnockoutServerRef;
+    b: KnockoutServerRef;
+    places?: [number, number];
+  }[];
+  singles: { place: number; ref: KnockoutServerRef }[];
+  results: KnockoutResults;
+}
+
+const fromServerRef = (ref: KnockoutServerRef): KnockoutRef => {
+  if (ref.kind === 'player' && ref.id) return { kind: 'player', id: ref.id };
+  if (ref.kind === 'winner' && ref.match) return { kind: 'winner', match: ref.match };
+  if (ref.kind === 'loser' && ref.match) return { kind: 'loser', match: ref.match };
+  return BYE;
+};
+
+/** Converts the server payload into the same shape the bracket builder produces. */
+export const knockoutFromServer = (
+  data: KnockoutServerData,
+): KnockoutBracket & {
+  results: KnockoutResults;
+} => ({
+  players: data.players,
+  matches: data.matches.map(m => ({ ...m, a: fromServerRef(m.a), b: fromServerRef(m.b) })),
+  singles: data.singles.map(s => ({ place: s.place, ref: fromServerRef(s.ref) })),
+  results: data.results,
+});
+
 const matchById = (bracket: KnockoutBracket) => new Map(bracket.matches.map(m => [m.id, m]));
+const playerById = (bracket: KnockoutBracket) => new Map(bracket.players.map(p => [p.id, p]));
 
 const opposite = (side: KnockoutSide): KnockoutSide => (side === 'a' ? 'b' : 'a');
 
@@ -142,28 +185,30 @@ export const drawBlitzBlack = (random: () => number = Math.random): KnockoutSide
 
 const resolveRef = (
   ref: KnockoutRef,
-  byId: Map<string, KnockoutMatch>,
+  byMatch: Map<string, KnockoutMatch>,
+  byPlayer: Map<string, KnockoutPlayer>,
   results: KnockoutResults,
 ): KnockoutPlayer | undefined => {
-  if (ref.kind === 'player') return ref.player;
+  if (ref.kind === 'player') return byPlayer.get(ref.id);
   if (ref.kind === 'bye') return undefined;
-  const match = byId.get(ref.match);
+  const match = byMatch.get(ref.match);
   if (!match) return undefined;
   const winner = matchWinner(match, results);
   if (!winner) return undefined;
   const side = ref.kind === 'winner' ? winner : opposite(winner);
-  return resolveRef(side === 'a' ? match.a : match.b, byId, results);
+  return resolveRef(side === 'a' ? match.a : match.b, byMatch, byPlayer, results);
 };
 
 export const resolvePlayer = (bracket: KnockoutBracket, ref: KnockoutRef, results: KnockoutResults) =>
-  resolveRef(ref, matchById(bracket), results);
+  resolveRef(ref, matchById(bracket), playerById(bracket), results);
 
 /** Final places (1 = winner) for every player whose place is already decided. */
 export const knockoutPlacements = (
   bracket: KnockoutBracket,
   results: KnockoutResults,
 ): Map<number, KnockoutPlayer> => {
-  const byId = matchById(bracket);
+  const byMatch = matchById(bracket);
+  const byPlayer = playerById(bracket);
   const out = new Map<number, KnockoutPlayer>();
 
   for (const match of bracket.matches) {
@@ -173,14 +218,14 @@ export const knockoutPlacements = (
     const [winPlace, losePlace] = match.places;
     const winRef = winner === 'a' ? match.a : match.b;
     const loseRef = winner === 'a' ? match.b : match.a;
-    const winPlayer = resolveRef(winRef, byId, results);
-    const losePlayer = resolveRef(loseRef, byId, results);
+    const winPlayer = resolveRef(winRef, byMatch, byPlayer, results);
+    const losePlayer = resolveRef(loseRef, byMatch, byPlayer, results);
     if (winPlayer) out.set(winPlace, winPlayer);
     if (losePlayer) out.set(losePlace, losePlayer);
   }
 
   for (const single of bracket.singles) {
-    const player = resolveRef(single.ref, byId, results);
+    const player = resolveRef(single.ref, byMatch, byPlayer, results);
     if (player) out.set(single.place, player);
   }
 

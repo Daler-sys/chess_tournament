@@ -6,6 +6,7 @@ import type TournamentController from '../ctrl';
 import { controls, standing } from './arena';
 import { teamStanding } from './battle';
 import header from './header';
+import { knockoutSection } from './knockout';
 import playerInfo from './playerInfo';
 import tourTable from './table';
 import teamInfo from './teamInfo';
@@ -28,12 +29,14 @@ export const name = 'started';
 
 export function main(ctrl: TournamentController): MaybeVNodes {
   const gameId = ctrl.myGameId();
+  const knockout = !!ctrl.data.knockout;
   return [
     header(ctrl),
-    gameId ? joinTheGame(gameId) : ctrl.isIn() ? notice(ctrl) : null,
+    knockoutSection(ctrl),
+    gameId ? joinTheGame(gameId) : !knockout && ctrl.isIn() ? notice(ctrl) : null,
     teamStanding(ctrl, 'started'),
-    controls(ctrl),
-    standing(ctrl, 'started'),
+    knockout ? null : controls(ctrl),
+    knockout ? null : standing(ctrl, 'started'),
   ];
 }
 

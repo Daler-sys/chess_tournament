@@ -2,7 +2,9 @@ import type { VNode } from 'snabbdom';
 
 import { hl } from 'lib/view';
 
+import type TournamentController from '../ctrl';
 import {
+  knockoutFromServer,
   knockoutPlacements,
   matchWinner,
   resolvePlayer,
@@ -16,9 +18,14 @@ import {
 export type KnockoutResultHandler = (matchId: string, side: KnockoutSide) => void;
 
 const avatar = (player: KnockoutPlayer) =>
-  player.avatar
-    ? hl('img.kb-avatar', { attrs: { src: player.avatar, alt: '', loading: 'lazy' } })
-    : hl('span.kb-avatar.kb-avatar--initials', player.name.slice(0, 1));
+  player.flair
+    ? hl('img.kb-avatar', {
+        attrs: { src: site.asset.flairSrc(player.flair as Flair), alt: '', loading: 'lazy' },
+      })
+    : hl(
+        'span.kb-avatar.kb-avatar--initials',
+        player.title ? `${player.title} ${player.name.slice(0, 1)}` : player.name.slice(0, 1),
+      );
 
 const playerRow = (
   bracket: KnockoutBracket,
@@ -125,6 +132,16 @@ const standingsView = (bracket: KnockoutBracket, results: KnockoutResults): VNod
   );
 };
 
+const championView = (bracket: KnockoutBracket, results: KnockoutResults): VNode | undefined => {
+  const champion = knockoutPlacements(bracket, results).get(1);
+  if (!champion) return undefined;
+  return hl('div.kb-champion', [
+    avatar(champion),
+    hl('span.kb-champion__name', champion.name),
+    hl('span.kb-champion__label', 'Победитель'),
+  ]);
+};
+
 /** Renders a knockout bracket. Styling lives in css/_knockout.scss, colours are CSS variables there. */
 export const knockoutBracketView = (
   bracket: KnockoutBracket,
@@ -136,7 +153,19 @@ export const knockoutBracketView = (
     if (!groups.some(g => g.group === m.group)) groups.push({ group: m.group, label: m.label });
   }
   return hl('div.knockout-bracket', [
+    championView(bracket, results),
     ...groups.map(g => groupView(bracket, g.group, g.label, results, onResult)),
     standingsView(bracket, results),
+  ]);
+};
+
+/** Bracket section of the tournament page, built from the server JSON. */
+export const knockoutSection = (ctrl: TournamentController): VNode | undefined => {
+  const data = ctrl.data.knockout;
+  if (!data) return undefined;
+  const { results, ...bracket } = knockoutFromServer(data);
+  return hl('section.kb-section', [
+    hl('h2.kb-section__title', 'Сетка на выбывание'),
+    knockoutBracketView(bracket, results),
   ]);
 };
