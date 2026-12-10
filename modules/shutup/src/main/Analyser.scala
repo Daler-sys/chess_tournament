@@ -1,12 +1,14 @@
 package lila.shutup
 
+private case class MatchSpan(start: Int, end: Int)
+
 import scalatags.Text.all.*
 
 import java.util.regex.Pattern
 
 import lila.common.constants.bannedYoutubeIds
 
-object Analyser extends lila.core.shutup.TextAnalyser:
+object Analyser extends lila.core.shutup.TextAnalyser, lila.core.shutup.TextMasker:
 
   def apply(raw: String): TextAnalysis = lila.mon.Chronometer
     .sync:
@@ -23,6 +25,55 @@ object Analyser extends lila.core.shutup.TextAnalyser:
     criticalRegex.find(latinify(raw.toLowerCase))
 
   def containsLink(raw: String) = raw.contains("http://") || raw.contains("https://")
+
+  def mask(raw: String): String =
+    val spans = matchSpans(raw).sortBy(span => (span.start, -span.end))
+    val result = java.lang.StringBuilder()
+    var last = 0
+    spans.foreach: span =>
+      if span.start >= last && span.end > span.start && span.end <= raw.length then
+        result.append(raw, last, span.start)
+        result.append(raw.charAt(span.start))
+        result.append("*****")
+        last = span.end
+    result.append(raw, last, raw.length)
+    result.toString
+
+  private def matchSpans(raw: String): List[MatchSpan] =
+    matchingLatinSpans(raw) ::: matchingRussianSpans(raw)
+
+  private def matchingLatinSpans(raw: String): List[MatchSpan] =
+    val lower = raw.toLowerCase
+    val processable = java.lang.StringBuilder()
+    val starts = scala.collection.mutable.ArrayBuffer.empty[Int]
+    var i = 0
+    while i < lower.length do
+      val c = lower.charAt(i)
+      if c != '/' && !isDiacriticalCombination(c) then
+        processable.append(latinify(c.toString))
+        starts.append(i)
+      i += 1
+
+    latinBigRegex
+      .findAllMatchIn(processable.toString)
+      .toList
+      .collect:
+        case m if m.start < starts.length && m.end > m.start && m.end <= starts.length =>
+          val lastSource = starts(m.end - 1)
+          var end = lastSource + 1
+          while end < lower.length && isDiacriticalCombination(lower.charAt(end)) do end += 1
+          MatchSpan(starts(m.start), end)
+
+  private def matchingRussianSpans(raw: String): List[MatchSpan] =
+    val lower = raw.toLowerCase
+    ruBigRegex
+      .findAllMatchIn(lower)
+      .toList
+      .map(m => MatchSpan(m.start, m.end))
+
+  private def isDiacriticalCombination(c: Char): Boolean =
+    val n = c.toInt
+    n >= 768 && n <= 879
 
   // incompatible with richText
   def highlightBad(text: String): Frag = try

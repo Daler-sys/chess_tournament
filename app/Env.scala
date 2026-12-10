@@ -49,6 +49,7 @@ final class Env(
   val irc: lila.irc.Env = wire[lila.irc.Env]
   val report: lila.report.Env = wire[lila.report.Env]
   val shutup: lila.shutup.Env = wire[lila.shutup.Env]
+  val textMasker: lila.core.shutup.TextMasker = shutup.textMasker
   val chat: lila.chat.Env = wire[lila.chat.Env]
   val msg: lila.msg.Env = wire[lila.msg.Env]
   val playban: lila.playban.Env = wire[lila.playban.Env]

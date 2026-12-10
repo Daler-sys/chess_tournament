@@ -231,7 +231,8 @@ final class Api(env: Env, gameC: => Game) extends LilaController(env):
 
   def gameChat(gameId: GameId) = Anon:
     Found(env.chat.api.userChat.findOption(ChatId(s"$gameId/w"))): chat =>
-      Ok(Json.obj("lines" -> env.chat.json.boardApi(chat)))
+      for lines <- env.chat.json.boardApi(chat)
+      yield Ok(Json.obj("lines" -> lines))
 
   def roomChat(roomId: RoomId) = SecuredScoped(_.ViewPrivateComms): _ ?=>
     Found(env.chat.api.userChat.findOption(roomId.into(ChatId))): chat =>

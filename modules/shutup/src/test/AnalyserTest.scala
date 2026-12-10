@@ -10,6 +10,31 @@ class AnalyserTest extends munit.FunSuite:
   private def grave(t: String) = Analyser(t).critical
   private def ratio(t: String) = Analyser(t).ratio
 
+  test("mask profane words preserving first letter punctuation and spaces"):
+    assertEquals(Analyser.mask("пиздец"), "п*****")
+    assertEquals(Analyser.mask("БЛЯТЬ!"), "Б*****!")
+    assertEquals(Analyser.mask("Ну что за хуйня"), "Ну что за х*****")
+    assertEquals(Analyser.mask("fuck"), "f*****")
+    assertEquals(Analyser.mask("f/u/c/k"), "f*****")
+    assertEquals(Analyser.mask("Класс"), "Класс")
+
+  test("mask obfuscated variants when Analyser finds them"):
+    assertEquals(Analyser.mask("f/u/c/k!"), "f*****!")
+    assertEquals(Analyser.mask("Fu\u0301Ck"), "F*****")
+    assertEquals(Analyser.mask("fuck\u0301"), "f*****")
+    assertEquals(Analyser.mask("\"FUCK,\" fucked"), "\"F*****,\" f*****")
+
+  test("mask leaves false positives untouched"):
+    assertEquals(Analyser.mask("class Scunthorpe fuckless"), "class Scunthorpe fuckless")
+    assertEquals(Analyser.mask("класс Scunthorpe"), "класс Scunthorpe")
+    assertEquals(Analyser.mask(""), "")
+
+  test("mask uses fixed five-star replacement"):
+    assertEquals(Analyser.mask("fk"), "f*****")
+    assertEquals(Analyser.mask("motherfucker"), "m*****")
+    assertEquals(Analyser.mask("fuckk"), "f*****")
+    assertEquals(Analyser.mask("fuck. shit!"), "f*****. s*****!")
+
   test("critical"):
     assert(grave("gets cancer"))
     assert(grave("ki11 yourself"))

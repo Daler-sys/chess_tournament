@@ -120,7 +120,7 @@ final class PlayApi(env: Env) extends LilaController(env):
   }
 
   private def getChat(pov: Pov) =
-    JsonOk(env.chat.api.userChat.find(pov.game.id.into(ChatId)).map(env.chat.json.boardApi(_)))
+    JsonOk(env.chat.api.userChat.find(pov.game.id.into(ChatId)).flatMap(env.chat.json.boardApi(_)))
 
   // utils
 

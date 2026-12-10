@@ -15,6 +15,7 @@ final class Env(
 
   private val coll = db(CollName("shutup"))
 
-  val analyser = Analyser
+  val analyser: lila.core.shutup.TextAnalyser = Analyser
+  val textMasker: lila.core.shutup.TextMasker = Analyser
 
   val api = wire[ShutupApi]
