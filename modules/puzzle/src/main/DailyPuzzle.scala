@@ -22,20 +22,33 @@ final private[puzzle] class DailyPuzzle(
   def get: Fu[Option[DailyPuzzle.WithHtml]] = cache.getUnit
 
   private def find: Fu[Option[DailyPuzzle.WithHtml]] =
-    findCurrent
-      .orElse(findNewBiased())
-      .recover { case e: Exception =>
-        logger.error("find daily", e)
-        none
-      }
-      .map2: puzzle =>
-        import lila.ui.ChessHelper.*
-        import scalatags.Text.all.span
-        val ui = chessgroundMini(puzzle.fenAfterInitialMove.board, puzzle.color, puzzle.line.head.some)(span)
-        DailyPuzzle.WithHtml(puzzle, Html(ui))
+    findCurrent.flatMap:
+      case puzzle @ Some(_) => fuccess(puzzle)
+      case None =>
+        findNewBiased().flatMap:
+          case puzzle @ Some(_) => fuccess(puzzle)
+          case None =>
+            findPrevious.map: puzzle =>
+              puzzle.foreach: p =>
+                logger.warn(s"Daily puzzle fallback to previous ${p.id}: no task for ${DailyPuzzleSchedule.startOfToday(nowInstant)}")
+                puzzle
+    .recover { case e: Exception =>
+      logger.error("find daily", e)
+      none
+    }
+    .map2: puzzle =>
+      import lila.ui.ChessHelper.*
+      import scalatags.Text.all.span
+      val ui = chessgroundMini(puzzle.fenAfterInitialMove.board, puzzle.color, puzzle.line.head.some)(span)
+      DailyPuzzle.WithHtml(puzzle, Html(ui))
 
   private def findCurrent = colls.puzzle:
-    _.find(bdoc(F.day.gt(nowInstant.minusDays(1))))
+    _.find(bdoc(F.day.gte(DailyPuzzleSchedule.startOfToday(nowInstant)).lt(DailyPuzzleSchedule.startOfTomorrow(nowInstant))))
+      .sort(sort.desc(F.day))
+      .one[Puzzle]
+
+  private def findPrevious = colls.puzzle:
+    _.find(bdoc(F.day.exists(true)))
       .sort(sort.desc(F.day))
       .one[Puzzle]
 
@@ -89,9 +102,10 @@ final private[puzzle] class DailyPuzzle(
       .flatMap:
         _.flatMap(puzzleReader.readOpt).so { puzzle =>
           colls
-            .puzzle(_.updateField(bid(puzzle.id), F.day, nowInstant))
+            .puzzle(_.updateField(bid(puzzle.id), F.day, startOfToday))
             .inject(puzzle.some)
             .addEffect(_ => lila.common.Bus.pub(DailyChange(puzzle.id)))
+            .addEffect(_ => logger.info(s"Daily puzzle ${puzzle.id} for ${DailyPuzzleSchedule.startOfToday(nowInstant)}"))
         }
 
 object DailyPuzzle:
