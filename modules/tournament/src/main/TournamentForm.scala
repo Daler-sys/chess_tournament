@@ -41,7 +41,8 @@ final class TournamentForm:
       streakable = forClas.not.some,
       description = none,
       payouts = none,
-      hasChat = forClas.not.some
+      hasChat = forClas.not.some,
+      knockout = none
     )
 
   def edit(leaderTeams: List[LightTeam], tour: Tournament)(using Me) =
@@ -65,7 +66,8 @@ final class TournamentForm:
       streakable = tour.streakable.some,
       description = tour.description,
       payouts = tour.payouts,
-      hasChat = tour.hasChat.some
+      hasChat = tour.hasChat.some,
+      knockout = tour.knockout.some
     )
 
   private def form(leaderTeams: List[LightTeam], prev: Option[Tournament])(using Me) =
@@ -118,7 +120,8 @@ final class TournamentForm:
       "streakable" -> optional(boolean),
       "description" -> optional(cleanNonEmptyText),
       "payouts" -> (if manager then optional(cleanNonEmptyText.into[Payouts]) else ignored(none)),
-      "hasChat" -> optional(boolean)
+      "hasChat" -> optional(boolean),
+      "knockout" -> optional(boolean)
     )(TournamentSetup.apply)(unapply)
       .verifying("Invalid clock", _.validClock(prev))
       .verifying("Invalid clock for bot games", _.validClockForBots(prev))
@@ -182,7 +185,8 @@ private[tournament] case class TournamentSetup(
     streakable: Option[Boolean],
     description: Option[String],
     payouts: Option[Payouts],
-    hasChat: Option[Boolean]
+    hasChat: Option[Boolean],
+    knockout: Option[Boolean]
 ):
   def validClock(prev: Option[Tournament]) =
     sameClock(prev) ||
@@ -251,7 +255,8 @@ private[tournament] case class TournamentSetup(
         teamBattle = old.teamBattle,
         description = description,
         payouts = payouts,
-        hasChat = hasChat | true
+        hasChat = hasChat | true,
+        knockout = if old.isCreated then (knockout | old.knockout) else old.knockout
       )
 
   // update only fields that are specified
@@ -276,7 +281,8 @@ private[tournament] case class TournamentSetup(
         teamBattle = old.teamBattle,
         description = description.fold(old.description)(_.nonEmptyOption),
         payouts = payouts.fold(old.payouts)(_.nonEmptyOption),
-        hasChat = hasChat | old.hasChat
+        hasChat = hasChat | old.hasChat,
+        knockout = if old.isCreated then (knockout | old.knockout) else old.knockout
       )
 
   def automodText = List(name, description).flatten.mkString("\n")

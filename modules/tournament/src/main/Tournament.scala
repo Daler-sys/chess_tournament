@@ -36,7 +36,8 @@ case class Tournament(
     spotlight: Option[Spotlight] = None,
     description: Option[String] = None,
     payouts: Option[Payouts] = None,
-    hasChat: Boolean = true
+    hasChat: Boolean = true,
+    knockout: Boolean = false
 ) extends lila.core.tournament.Tournament:
 
   def isCreated = status == Status.created
@@ -207,7 +208,8 @@ object Tournament:
         setup.startDate | nowInstant.plusMinutes(setup.waitMinutes | TournamentForm.waitMinuteDefault),
       description = setup.description,
       payouts = setup.payouts,
-      hasChat = setup.hasChat | true
+      hasChat = setup.hasChat | true,
+      knockout = setup.knockout | false
     )
 
   def scheduleAs(sched: Schedule, startsAt: Instant, minutes: Int)(using Translate) =
@@ -244,6 +246,7 @@ object Tournament:
     case ArenaBanned extends JoinResult("You are not allowed to join arenas".some)
     case PrizeBanned extends JoinResult("You are not allowed to play in prized tournaments".some)
     case RateLimited extends JoinResult("You are joining too many tournaments".some)
+    case Closed extends JoinResult("This tournament has already started".some)
     case NotFound extends JoinResult("This tournament no longer exists".some)
     case Nope extends JoinResult("Couldn't join for some reason?".some)
   object JoinResult:

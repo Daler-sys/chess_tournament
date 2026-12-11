@@ -41,6 +41,7 @@ final private class StartedOrganizer(
     else if api.killSchedule contains tour.id then
       api.killSchedule.remove(tour.id)
       api.finish(tour)
+    else if tour.knockout then funit // knockout games are created by KnockoutApi
     else if tour.nbPlayers < 2 then funit
     else if tour.nbPlayers < 30 then
       playerRepo.nbActivePlayers(tour.id).flatMap { nb =>

@@ -185,7 +185,8 @@ final class TournamentList(helpers: Helpers, ui: TournamentUi)(
                   cls := "tour-team-icon",
                   title := tour.conditions.teamMember.fold(trans.team.teamBattle.txt())(_.teamName)
                 )
-              )
+              ),
+              tour.knockout.option(span(cls := "tour-knockout-badge")("на выбывание"))
             ),
             span(cls := "more")(
               trans.site.nbPlayers.plural(tour.nbPlayers, tour.nbPlayers.localize),

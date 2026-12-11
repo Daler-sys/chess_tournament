@@ -31,3 +31,17 @@
     }
   }
 }
+
+.tour-knockout-badge {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid $c-border;
+  border-radius: 0.25rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: $c-secondary;
+  vertical-align: middle;
+  white-space: nowrap;
+}

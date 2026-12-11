@@ -24,6 +24,7 @@ import lila.rating.PerfType
 final class JsonView(
     playerRepo: PlayerRepo,
     pairingRepo: PairingRepo,
+    knockoutRepo: knockout.KnockoutRepo,
     tournamentRepo: TournamentRepo,
     cached: TournamentCache,
     statsApi: TournamentStatsApi,
@@ -83,6 +84,7 @@ final class JsonView(
         battle.teams.intersect(teams.toSet).toList))
       teamStanding <- getTeamStanding(tour)
       myTeam <- myInfo.flatMap(_.teamId).so(getMyRankedTeam(tour, _))
+      knockoutJson <- tour.knockout.optionFu(knockoutRepo.all(tour.id).flatMap(knockoutJsonOf))
       _ <- tour.teamBattle.so(battle => lightTeamApi.preload(battle.teams))
     yield commonTournamentJson(tour, data, stats, teamStanding) ++ Json
       .obj("standing" -> stand)
@@ -125,6 +127,7 @@ final class JsonView(
                 "nbLeaders" -> battle.nbLeaders
               )
               .add("joinWith" -> me.isDefined.option(teamsToJoinWith.sorted)))
+          .add("knockout" -> knockoutJson)
           .add("description" -> withDescription.so(tour.description))
           .add("payouts" -> tour.payouts)
           .add("myUsername" -> me.map(_.username))
@@ -140,6 +143,53 @@ final class JsonView(
             JsString({
               if useLilaHttp(tour) then reloadEndpointSetting.get() else reloadEndpointSetting.default
             }.replace("{id}", tour.id.value)))
+
+  /** Everything the bracket UI needs: the tree, the player names, and the results so far. */
+  private def knockoutJsonOf(data: (List[knockout.MatchDoc], List[knockout.SingleDoc])): Fu[JsObject] =
+    val (matches, singles) = data
+    def matchId(m: knockout.MatchDoc): String = m.docId.drop(m.tourId.value.length + 1)
+    def refJson(slot: String): JsObject =
+      if slot.startsWith("p:") then Json.obj("kind" -> "player", "id" -> slot.drop(2))
+      else if slot.startsWith("w:") then Json.obj("kind" -> "winner", "match" -> slot.drop(2))
+      else if slot.startsWith("l:") then Json.obj("kind" -> "loser", "match" -> slot.drop(2))
+      else Json.obj("kind" -> "bye")
+    def sideOf(m: knockout.MatchDoc, userId: lila.core.userId.UserId): Option[String] =
+      if m.playerA.contains(userId) then Some("a")
+      else if m.playerB.contains(userId) then Some("b")
+      else None
+    def resultJson(m: knockout.MatchDoc): Option[JsObject] =
+      m.blitzGameId match
+        case None =>
+          m.winner.flatMap(winner => sideOf(m, winner)).map(side => Json.obj("kind" -> "win", "side" -> side))
+        case Some(_) =>
+          val blitz = Json
+            .obj("blackSide" -> m.blitzBlack.getOrElse("b"))
+            .add("result" -> m.winner.flatMap: winner =>
+              if m.blitzDraw then Some(JsString("stalemate"))
+              else sideOf(m, winner).map(JsString(_)))
+          Some(Json.obj("kind" -> "stalemate", "blitz" -> blitz))
+    val ids = (matches.flatMap(m => List(m.playerA, m.playerB)).flatten :::
+      singles.flatMap(s => Option.when(s.slot.startsWith("p:"))(UserId(s.slot.drop(2))))).distinct
+    lightUserApi
+      .asyncMany(ids)
+      .dmap: users =>
+        Json.obj(
+          "players" -> users.flatten.map(Json.toJsObject(_)),
+          "matches" -> matches.map: m =>
+            Json
+              .obj(
+                "id" -> matchId(m),
+                "group" -> m.group,
+                "label" -> m.label,
+                "round" -> m.round,
+                "a" -> refJson(m.a),
+                "b" -> refJson(m.b)
+              )
+              .add("places" -> m.places.map((first, second) => Json.arr(first, second))),
+          "singles" -> singles.map: s =>
+            Json.obj("place" -> s.place, "ref" -> refJson(s.slot)),
+          "results" -> JsObject(matches.flatMap(m => resultJson(m).map(matchId(m) -> _)))
+        )
 
   private def quoteOf(tour: Tournament) =
     tour.isCreated.option(lila.quote.Quote.one(s"${tour.id} ${tour.name}"))
@@ -207,7 +257,8 @@ final class JsonView(
     )
 
   private def fetchCurrentGameId(tour: Tournament, user: User): Fu[Option[GameId]] =
-    if Uptime.startedSinceSeconds(60)
+    if tour.knockout then knockoutRepo.currentGameId(tour.id, user.id)
+    else if Uptime.startedSinceSeconds(60)
     then fuccess(duelStore.find(tour, user.id))
     else pairingRepo.playingByTourAndUserId(tour.id, user.id)
 
