@@ -20,3 +20,5 @@ jobs:
           java-version: 21
       - name: Scala Steward
         uses: scala-steward-org/scala-steward-action@3e5cae868160200afda12b57c150e56cede989ab # v2.97.0
+        with:
+          github-token: ${{ secrets.SCALA_STEWARD_TOKEN || secrets.GITHUB_TOKEN }}

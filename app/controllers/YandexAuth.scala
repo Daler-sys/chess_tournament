@@ -1,0 +1,254 @@
+package controllers
+
+import java.security.SecureRandom
+import java.util.Base64
+
+import play.api.libs.json.*
+import play.api.libs.ws.DefaultBodyWritables.*
+import play.api.libs.ws.JsonBodyReadables.*
+import play.api.libs.ws.StandaloneWSClient
+import play.api.mvc.*
+
+import scalatags.Text.all.*
+
+import lila.app.{ *, given }
+import lila.core.config.CollName
+import lila.core.email.EmailAddress
+import lila.core.security.ClearPassword
+import lila.db.dsl.{ *, given }
+import lila.memo.CacheApi.*
+import lila.security.{ IsPwned, YandexId, YandexProfile }
+import lila.user.{ TotpToken, User, UserName }
+
+final class YandexAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheApi: lila.memo.CacheApi)(using
+    Executor
+) extends LilaController(env):
+
+  import YandexAuth.*
+
+  private val providerColl = env.mongo.mainDb(CollName("oauth_yandex"))
+  private val pendingOAuth = cacheApi.notLoadingSync[String, PendingOAuth](256, "yandex.oauth") {
+    _.expireAfterWrite(10.minutes).build()
+  }
+  private val pendingTwoFactor = cacheApi.notLoadingSync[String, UserId](256, "yandex.2fa") {
+    _.expireAfterWrite(5.minutes).build()
+  }
+  private val secureRandom = new SecureRandom()
+
+  def start = Open:
+    Firewall:
+      if !YandexAuth.enabled then fuccess(Unauthorized("Yandex ID login is not configured"))
+      else
+        val state = randomUrlSafe(32)
+        val verifier = randomUrlSafe(64)
+        pendingOAuth.put(state, PendingOAuth(verifier))
+        val params = Map(
+          "response_type" -> "code",
+          "client_id" -> clientId.getOrElse(""),
+          "redirect_uri" -> callbackUrl,
+          "scope" -> "login:info,login:email",
+          "state" -> state,
+          "code_challenge" -> YandexId.codeChallenge(verifier),
+          "code_challenge_method" -> "S256"
+        )
+        fuccess(Redirect(AuthorizeUrl + "?" + lila.common.url.queryString(params)))
+
+  def callback = Open:
+    Firewall:
+      if get("error").isDefined then fuccess(Unauthorized("Yandex ID login was cancelled or failed"))
+      else
+        (get("code").map(_.trim).filter(_.nonEmpty), get("state").map(_.trim).filter(_.nonEmpty)) match
+          case (Some(code), Some(state)) =>
+            val pending = pendingOAuth.getIfPresent(state)
+            pendingOAuth.invalidate(state)
+            pending match
+              case None => fuccess(Unauthorized("Invalid or expired Yandex ID login; try again"))
+              case Some(p) =>
+                exchangeCode(code, p.codeVerifier).flatMap:
+                  case None => fuccess(Unauthorized("Could not verify Yandex ID; try again"))
+                  case Some(accessToken) =>
+                    fetchProfile(accessToken).flatMap:
+                      case None => fuccess(Unauthorized("Could not read Yandex ID profile; try again"))
+                      case Some(profile) => completeWithProfile(profile)
+          case _ => fuccess(Unauthorized("Invalid or expired Yandex ID login; try again"))
+
+  def twoFactor = OpenBody:
+    Firewall:
+      val pendingId = formValue("id").getOrElse("")
+      val token = formValue("token").map(_.trim).getOrElse("")
+      val userId = pendingTwoFactor.getIfPresent(pendingId)
+      pendingTwoFactor.invalidate(pendingId)
+      userId match
+        case None => fuccess(Unauthorized("Invalid or expired two-factor check; try logging in again"))
+        case Some(id) =>
+          env.user.repo
+            .byId(id)
+            .flatMap:
+              case None => fuccess(Unauthorized("This account is closed."))
+              case Some(user) if user.enabled.no => fuccess(Unauthorized("This account is closed."))
+              case Some(user) =>
+                user.totpSecret match
+                  case None => completeLogin(user)
+                  case Some(secret) if secret.verify(TotpToken(token)) => completeLogin(user)
+                  case Some(_) => fuccess(Unauthorized("Invalid two-factor code; try logging in again"))
+
+  private def completeWithProfile(profile: YandexProfile)(using Context): Fu[Result] =
+    providerUser(profile.id).flatMap:
+      case Some(user) => login(user)
+      case None =>
+        profile.email match
+          case Some(email) =>
+            env.user.repo
+              .byEmail(email.normalize)
+              .flatMap:
+                case Some(user) => linkProvider(profile.id, user.id) >> login(user)
+                case None => createProviderUser(profile, email).flatMap(login)
+          case None =>
+            // A linked Yandex account can still log in if Yandex no longer returns its email.
+            fuccess(Unauthorized("Yandex ID must share an email address to create your account"))
+
+  private def providerUser(yandexId: String): Fu[Option[User]] =
+    providerColl
+      .one[Bdoc](bid(yandexId))
+      .flatMap:
+        case None => fuccess(None)
+        case Some(doc) =>
+          doc.getAsOpt[UserId]("userId").fold(fuccess(None))(env.user.repo.byId(_))
+
+  private def createProviderUser(profile: YandexProfile, email: EmailAddress, attempt: Int = 0): Fu[User] =
+    val username = UserName(YandexId.candidateUsername(profile.login, attempt))
+    env.user.repo
+      .existsPri(username)
+      .flatMap:
+        if _ then
+          if attempt < 50 then createProviderUser(profile, email, attempt + 1)
+          else fufail(s"Could not allocate username for Yandex id ${profile.id}")
+        else
+          val password = ClearPassword(randomUrlSafe(32))
+          val passwordHash = env.security.authenticator.passEnc(password)
+          env.user.repo
+            .create(
+              name = username,
+              passwordHash = passwordHash,
+              email = email,
+              blind = false,
+              mustConfirmEmail = false
+            )
+            .flatMap:
+              case Some(user) => linkProvider(profile.id, user.id).inject(user)
+              case None if attempt < 50 => createProviderUser(profile, email, attempt + 1)
+              case None => fufail(s"Could not create user for Yandex id ${profile.id}")
+
+  private def linkProvider(yandexId: String, userId: UserId): Funit =
+    providerColl.insert
+      .one(
+        bid(yandexId) ++
+          bdoc(
+            "userId" -> userId,
+            "createdAt" -> nowInstant
+          )
+      )
+      .void
+
+  private def login(user: User)(using Context): Fu[Result] =
+    if user.enabled.no then fuccess(Unauthorized("This account is closed."))
+    else if user.totpSecret.isDefined then
+      val id = randomUrlSafe(32)
+      pendingTwoFactor.put(id, user.id)
+      fuccess(renderTwoFactor(id))
+    else completeLogin(user)
+
+  private def completeLogin(user: User)(using Context): Fu[Result] =
+    authC.authenticateUser(
+      user,
+      pwned = IsPwned.No,
+      remember = true,
+      result = Some(Redirect(routes.Lobby.home))
+    )
+
+  private def renderTwoFactor(pendingId: String)(using ctx: Context): Result =
+    val csrf = play.filters.csrf.CSRF.getToken(ctx.req).map(_.value).getOrElse("")
+    val page = html(
+      head(
+        meta(charset := "utf-8"),
+        meta(name := "viewport", content := "width=device-width"),
+        title("Два фактора")
+      ),
+      body(
+        main(
+          h1("Два фактора"),
+          p("Введите код из приложения двухфакторной аутентификации."),
+          form(method := "post", action := routes.YandexAuth.twoFactor.url)(
+            input(tpe := "hidden", name := "csrfToken", value := csrf),
+            input(tpe := "hidden", name := "id", value := pendingId),
+            label(attr("for") := "token", "Код"),
+            input(
+              id := "token",
+              name := "token",
+              tpe := "text",
+              attr("inputmode") := "numeric",
+              pattern := "[0-9]{6}",
+              autocomplete := "one-time-code",
+              required
+            ),
+            button(tpe := "submit", `class` := "button")("Войти")
+          )
+        )
+      )
+    ).render
+    Ok(page).as("text/html; charset=utf-8")
+
+  private def exchangeCode(code: String, verifier: String): Fu[Option[String]] =
+    (clientId, clientSecret) match
+      case (Some(id), Some(secret)) =>
+        val body = Map(
+          "grant_type" -> "authorization_code",
+          "code" -> code,
+          "client_id" -> id,
+          "client_secret" -> secret,
+          "code_verifier" -> verifier
+        )
+        ws.url(TokenUrl).post(body).map { response =>
+          if response.status != 200 then
+            lila.log.system.warn(s"Yandex ID token exchange failed with HTTP ${response.status}")
+            None
+          else (response.body[JsValue] \ "access_token").asOpt[String].map(_.trim).filter(_.nonEmpty)
+        }
+      case _ => fuccess(None)
+
+  private def fetchProfile(accessToken: String): Fu[Option[YandexProfile]] =
+    ws.url(UserInfoUrl + "?format=json")
+      .withHttpHeaders("Authorization" -> s"OAuth $accessToken")
+      .get()
+      .map { response =>
+        if response.status != 200 then
+          lila.log.system.warn(s"Yandex ID profile request failed with HTTP ${response.status}")
+          None
+        else YandexId.parseProfile(response.body[JsValue])
+      }
+
+  private def callbackUrl: String =
+    env.net.baseUrl.value.stripSuffix("/") + routes.YandexAuth.callback.url
+
+  private def formValue(name: String)(using Context): Option[String] =
+    ctx.req.body.asFormUrlEncoded.flatMap(_.get(name)).flatMap(_.headOption).map(_.trim).filter(_.nonEmpty)
+
+  private def randomUrlSafe(bytes: Int): String =
+    val data = new Array[Byte](bytes)
+    secureRandom.nextBytes(data)
+    Base64.getUrlEncoder.withoutPadding.encodeToString(data)
+
+  private def clientId: Option[String] = sys.env.get("YANDEX_CLIENT_ID").map(_.trim).filter(_.nonEmpty)
+  private def clientSecret: Option[String] =
+    sys.env.get("YANDEX_CLIENT_SECRET").map(_.trim).filter(_.nonEmpty)
+
+object YandexAuth:
+  private val AuthorizeUrl = "https://oauth.yandex.com/authorize"
+  private val TokenUrl = "https://oauth.yandex.com/token"
+  private val UserInfoUrl = "https://login.yandex.ru/info"
+
+  private case class PendingOAuth(codeVerifier: String)
+
+  def enabled: Boolean =
+    sys.env.get("YANDEX_CLIENT_ID").exists(_.trim.nonEmpty) &&
+      sys.env.get("YANDEX_CLIENT_SECRET").exists(_.trim.nonEmpty)

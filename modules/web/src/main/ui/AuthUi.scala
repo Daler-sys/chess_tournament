@@ -37,7 +37,7 @@ final class AuthUi(helpers: Helpers):
       lila.web.ui.bits.logo
     )
 
-  def login(form: Form[?], isRememberMe: Boolean = true)(using
+  def login(form: Form[?], isRememberMe: Boolean = true, yandexEnabled: Boolean = false)(using
       TurnstilePublicConfig,
       Option[ValidReferrer]
   )(using ctx: Context, custom: Option[AuthCustomUi]) =
@@ -109,7 +109,12 @@ final class AuthUi(helpers: Helpers):
           div(cls := "or-separator")(span(trans.site.orSeparator())),
           a(href := addReferrer(routes.Auth.magicLink.url), cls := "button button-empty magic-link")(
             trans.site.logInByEmail()
-          )
+          ),
+          if yandexEnabled then
+            a(href := addReferrer(routes.YandexAuth.start.url), cls := "button button-empty yandex-id-login")(
+              "Войти через Яндекс ID"
+            )
+          else frag()
         )
 
   def signup(form: Form[?], simple: Boolean)(using
