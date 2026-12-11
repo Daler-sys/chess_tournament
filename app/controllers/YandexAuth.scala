@@ -168,7 +168,7 @@ final class YandexAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheAp
     )
 
   private def renderTwoFactor(pendingId: String): Result =
-    val page = html(
+    val page: String = html(
       head(
         meta(charset := "utf-8"),
         meta(name := "viewport", content := "width=device-width"),
@@ -178,7 +178,7 @@ final class YandexAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheAp
         div(
           h1("Два фактора"),
           p("Введите код из приложения двухфакторной аутентификации."),
-          form(method := "post", action := routes.YandexAuth.twoFactor.url)(
+          scalatags.Text.tags.form(method := "post", action := routes.YandexAuth.twoFactor.url)(
             input(tpe := "hidden", name := "id", value := pendingId),
             label(attr("for") := "token", "Код"),
             input(
@@ -195,7 +195,7 @@ final class YandexAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheAp
         )
       )
     ).render
-    Ok(page).as("text/html; charset=utf-8")
+    Ok(page: String).as("text/html; charset=utf-8")
 
   private def exchangeCode(code: String, verifier: String): Fu[Option[String]] =
     (clientId, clientSecret) match
