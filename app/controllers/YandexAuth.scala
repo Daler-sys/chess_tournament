@@ -9,8 +9,6 @@ import play.api.libs.ws.JsonBodyReadables.*
 import play.api.libs.ws.StandaloneWSClient
 import play.api.mvc.*
 
-import scalatags.Text.all.*
-
 import lila.app.{ *, given }
 import lila.core.config.CollName
 import lila.core.email.EmailAddress
@@ -168,33 +166,28 @@ final class YandexAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheAp
     )
 
   private def renderTwoFactor(pendingId: String): Result =
-    val page: String = html(
-      head(
-        meta(charset := "utf-8"),
-        meta(name := "viewport", content := "width=device-width"),
-        scalatags.Text.tags2.title("Два фактора")
-      ),
-      body(
-        div(
-          h1("Два фактора"),
-          p("Введите код из приложения двухфакторной аутентификации."),
-          scalatags.Text.tags.form(method := "post", action := routes.YandexAuth.twoFactor.url)(
-            input(tpe := "hidden", name := "id", value := pendingId),
-            label(attr("for") := "token", "Код"),
-            input(
-              id := "token",
-              name := "token",
-              tpe := "text",
-              attr("inputmode") := "numeric",
-              pattern := "[0-9]{6}",
-              autocomplete := "one-time-code",
-              required
-            ),
-            button(tpe := "submit", `class` := "button")("Войти")
-          )
-        )
-      )
-    ).render
+    val pending = scala.xml.Utility.escape(pendingId)
+    val page =
+      s"""<!doctype html>
+      <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width">
+          <title>Два фактора</title>
+        </head>
+        <body>
+          <main>
+            <h1>Два фактора</h1>
+            <p>Введите код из приложения двухфакторной аутентификации.</p>
+            <form method="post" action="${routes.YandexAuth.twoFactor.url}">
+              <input type="hidden" name="id" value="$pending">
+              <label for="token">Код</label>
+              <input id="token" name="token" type="text" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required>
+              <button type="submit" class="button">Войти</button>
+            </form>
+          </main>
+        </body>
+      </html>""".stripMargin.trim
     Ok(page: String).as("text/html; charset=utf-8")
 
   private def exchangeCode(code: String, verifier: String): Fu[Option[String]] =
