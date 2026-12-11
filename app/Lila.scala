@@ -114,6 +114,7 @@ final class LilaComponents(
   lazy val api: Api = wire[Api]
   lazy val appealC: appeal.Appeal = wire[appeal.Appeal]
   lazy val auth: Auth = wire[Auth]
+  private val cacheApi: lila.memo.CacheApi = memo.cacheApi
   lazy val yandexAuth: YandexAuth = wire[YandexAuth]
   lazy val feed: Feed = wire[Feed]
   lazy val playApi: PlayApi = wire[PlayApi]
