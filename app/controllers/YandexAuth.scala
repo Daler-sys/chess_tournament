@@ -18,6 +18,7 @@ import lila.core.security.ClearPassword
 import lila.db.dsl.{ *, given }
 import lila.memo.CacheApi.*
 import lila.security.{ IsPwned, YandexId, YandexProfile }
+import lila.user.TotpSecret.verify
 import lila.user.{ TotpToken, User, UserName }
 
 final class YandexAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheApi: lila.memo.CacheApi)(using
@@ -166,20 +167,18 @@ final class YandexAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheAp
       result = Some(Redirect(routes.Lobby.home))
     )
 
-  private def renderTwoFactor(pendingId: String)(using ctx: Context): Result =
-    val csrf = play.filters.csrf.CSRF.getToken(ctx.req).map(_.value).getOrElse("")
+  private def renderTwoFactor(pendingId: String): Result =
     val page = html(
       head(
         meta(charset := "utf-8"),
         meta(name := "viewport", content := "width=device-width"),
-        title("Два фактора")
+        scalatags.Text.tags2.title("Два фактора")
       ),
       body(
-        main(
+        div(
           h1("Два фактора"),
           p("Введите код из приложения двухфакторной аутентификации."),
           form(method := "post", action := routes.YandexAuth.twoFactor.url)(
-            input(tpe := "hidden", name := "csrfToken", value := csrf),
             input(tpe := "hidden", name := "id", value := pendingId),
             label(attr("for") := "token", "Код"),
             input(
@@ -230,8 +229,11 @@ final class YandexAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheAp
   private def callbackUrl: String =
     env.net.baseUrl.value.stripSuffix("/") + routes.YandexAuth.callback.url
 
-  private def formValue(name: String)(using Context): Option[String] =
-    ctx.req.body.asFormUrlEncoded.flatMap(_.get(name)).flatMap(_.headOption).map(_.trim).filter(_.nonEmpty)
+  private def formValue(name: String)(using ctx: BodyContext[?]): Option[String] =
+    val fields = ctx.body.body match
+      case any: AnyContent => any.asFormUrlEncoded.getOrElse(Map.empty)
+      case _ => Map.empty
+    fields.get(name).flatMap(_.headOption).map(_.trim).filter(_.nonEmpty)
 
   private def randomUrlSafe(bytes: Int): String =
     val data = new Array[Byte](bytes)

@@ -28,6 +28,7 @@ Run against the current production-like build before every teacher demo or relea
 ```
 
 Checks:
+
 - `GET /api/puzzle/daily`
 - `GET /api/puzzle/next`
 - `GET /api/tournament`

@@ -25,7 +25,7 @@ YANDEX_CLIENT_SECRET=<App secret>
 ## Поведение
 
 - `/auth/yandex` запускает OAuth2 Authorization Code + PKCE S256.
-- Короткоживущие `state` + verifier хранятся server-side; `state` одноразовый. CSRF OAuth защищается `state`; POST 2FA защищается `state`/Origin CSRF-проверками и одноразовым pending ID.
+- Короткоживущие `state` + verifier хранятся server-side; `state` одноразовый. CSRF OAuth защищается `state`; POST 2FA защищается Origin CSRF-проверками и одноразовым pending ID.
 - Scope: `login:info,login:email`.
 - Уникальный Яндекс `id` связывается с `userId` в Mongo collection `oauth_yandex`. Документы автоматически создаются; migration не нужна. `_id` — Яндекс user id, `userId` — Taktikon user id, `createdAt` — время связывания.
 - Уже связанный Яндекс ID входит в соответствующий аккаунт даже если email больше не возвращается.
