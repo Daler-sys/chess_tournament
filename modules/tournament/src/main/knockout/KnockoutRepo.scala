@@ -26,17 +26,29 @@ case class MatchDoc(
     blitzGameId: Option[GameId],
     blitzBlack: Option[String],
     blitzDraw: Boolean,
+    bestOf: Int,
+    winsA: Int,
+    winsB: Int,
+    whiteSide: Option[String],
     winner: Option[UserId]
 ):
   def playerA: Option[UserId] = player(a)
   def playerB: Option[UserId] = player(b)
   private def player(s: String): Option[UserId] = Option.when(s.startsWith("p:"))(UserId(s.stripPrefix("p:")))
 
+  def sideOf(userId: UserId): Option[String] =
+    if playerA.contains(userId) then Some("a")
+    else if playerB.contains(userId) then Some("b")
+    else None
+
+  /** Wins needed to take the pair. */
+  def isSeriesOver: Boolean = KnockoutSeries.isDecided(bestOf, winsA, winsB)
+
 case class SingleDoc(place: Int, slot: String)
 
 final class KnockoutRepo(coll: Coll)(using Executor):
 
-  def insert(tourId: TourId, plan: Plan): Funit =
+  def insert(tourId: TourId, plan: Plan, bestOf: Int): Funit =
     val byId = plan.matches.map(m => m.id -> m).toMap
     val winnerLinks = links(plan, isWinner = true)
     val loserLinks = links(plan, isWinner = false)
@@ -55,7 +67,8 @@ final class KnockoutRepo(coll: Coll)(using Executor):
         "wt" -> wTo.map(docId(tourId, _)),
         "ws" -> wSide,
         "lt" -> lTo.map(docId(tourId, _)),
-        "ls" -> lSide
+        "ls" -> lSide,
+        "bo" -> bestOf
       )
     val singleDocs = plan.singles.map: s =>
       bdoc(
@@ -156,12 +169,14 @@ final class KnockoutRepo(coll: Coll)(using Executor):
       .one[Bdoc]
       .dmap(_.flatMap(readMatch))
 
-  /** Only the first caller gets to create the game of an undecided match. */
-  def claimGame(docId: String, gameId: GameId): Fu[Boolean] =
+  /** Only the first caller gets to create the game of an undecided match. The side that plays white is fixed
+    * here so the colours can alternate between the games of the series.
+    */
+  def claimGame(docId: String, gameId: GameId, whiteSide: String): Fu[Boolean] =
     coll.update
       .one(
         bdoc("_id" -> docId, "gid" -> bdoc("$exists" -> false), "win" -> bdoc("$exists" -> false)),
-        set("gid" -> gameId)
+        set("gid" -> gameId, "wside" -> whiteSide)
       )
       .map(_.n == 1)
 
@@ -173,9 +188,33 @@ final class KnockoutRepo(coll: Coll)(using Executor):
       )
       .map(_.n == 1)
 
-  /** The blitz ended in a draw too, so black was awarded the match. */
-  def setBlitzDraw(docId: String): Funit =
-    coll.update.one(bdoc("_id" -> docId), set("bdraw" -> true)).void
+  /** A game of the pair is over: the winning side takes a point, the game is detached and the colours of the
+    * next game are set. Only the first report of this game counts, so a repeated finish event cannot score
+    * twice.
+    */
+  def claimPoint(
+      docId: String,
+      gameId: GameId,
+      side: String,
+      nextWhite: String,
+      blitzDraw: Boolean
+  ): Fu[Option[MatchDoc]] =
+    coll.update
+      .one(
+        bdoc(
+          "_id" -> docId,
+          "win" -> bdoc("$exists" -> false),
+          "$or" -> List(bdoc("gid" -> gameId), bdoc("bgid" -> gameId))
+        ),
+        inc(if side == "a" then "wa" -> 1 else "wb" -> 1) ++
+          set("wside" -> nextWhite, "bdraw" -> blitzDraw) ++
+          unset("gid", "bgid")
+      )
+      .flatMap: res =>
+        if res.n == 1 then byId(docId) else fuccess(none)
+
+  def byId(docId: String): Fu[Option[MatchDoc]] =
+    coll.find(bdoc("_id" -> docId)).one[Bdoc].dmap(_.flatMap(readMatch))
 
   /** An aborted game did not happen: the match can be played again. */
   def clearGames(docId: String): Funit =
@@ -217,6 +256,10 @@ final class KnockoutRepo(coll: Coll)(using Executor):
       blitzGameId = doc.getAsOpt[GameId]("bgid"),
       blitzBlack = doc.getAsOpt[String]("bblack"),
       blitzDraw = doc.getAsOpt[Boolean]("bdraw") | false,
+      bestOf = doc.getAsOpt[Int]("bo") | 1,
+      winsA = doc.getAsOpt[Int]("wa") | 0,
+      winsB = doc.getAsOpt[Int]("wb") | 0,
+      whiteSide = doc.getAsOpt[String]("wside"),
       winner = doc.getAsOpt[UserId]("win")
     )
 

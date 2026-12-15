@@ -158,16 +158,22 @@ final class JsonView(
       else if m.playerB.contains(userId) then Some("b")
       else None
     def resultJson(m: knockout.MatchDoc): Option[JsObject] =
-      m.blitzGameId match
-        case None =>
-          m.winner.flatMap(winner => sideOf(m, winner)).map(side => Json.obj("kind" -> "win", "side" -> side))
-        case Some(_) =>
-          val blitz = Json
-            .obj("blackSide" -> m.blitzBlack.getOrElse("b"))
-            .add("result" -> m.winner.flatMap: winner =>
-              if m.blitzDraw then Some(JsString("stalemate"))
-              else sideOf(m, winner).map(JsString(_)))
-          Some(Json.obj("kind" -> "stalemate", "blitz" -> blitz))
+      val blackSide = m.blitzBlack.getOrElse("b")
+      // a blitz stalemate is a win for black, so the result is only reported when black really took the pair
+      val blitzWonByBlack = m.winner.exists(winner => sideOf(m, winner).contains(blackSide))
+      val blitz = Json
+        .obj("blackSide" -> blackSide)
+        .add(
+          "result" -> Option.when(m.winner.isDefined && m.blitzDraw && blitzWonByBlack)(JsString("stalemate"))
+        )
+      if m.blitzGameId.isDefined then
+        // the blitz of the current game is still running
+        Some(Json.obj("kind" -> "stalemate", "blitz" -> blitz))
+      else if m.blitzDraw && blitzWonByBlack then
+        // the blitz was a stalemate too: black took the game and maybe the pair
+        Some(Json.obj("kind" -> "stalemate", "blitz" -> blitz))
+      else
+        m.winner.flatMap(winner => sideOf(m, winner)).map(side => Json.obj("kind" -> "win", "side" -> side))
     val ids = (matches.flatMap(m => List(m.playerA, m.playerB)).flatten :::
       singles.flatMap(s => Option.when(s.slot.startsWith("p:"))(UserId(s.slot.drop(2))))).distinct
     lightUserApi
@@ -183,7 +189,9 @@ final class JsonView(
                 "label" -> m.label,
                 "round" -> m.round,
                 "a" -> refJson(m.a),
-                "b" -> refJson(m.b)
+                "b" -> refJson(m.b),
+                "bestOf" -> m.bestOf,
+                "wins" -> Json.arr(m.winsA, m.winsB)
               )
               .add("places" -> m.places.map((first, second) => Json.arr(first, second))),
           "singles" -> singles.map: s =>

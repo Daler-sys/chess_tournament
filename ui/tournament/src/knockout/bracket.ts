@@ -20,6 +20,10 @@ export interface KnockoutMatch {
   round: number;
   a: KnockoutRef;
   b: KnockoutRef;
+  /** Games in the pair: the first side to win the majority takes it. 1 = a single game. */
+  bestOf: number;
+  /** Games won by the a side and the b side. */
+  wins: [number, number];
   /** Places awarded to the winner and the loser; set only on the final match of a group. */
   places?: [number, number];
 }
@@ -92,6 +96,8 @@ const buildGroup = (
         round,
         a: entrants[i],
         b: entrants[i + 1],
+        bestOf: 1,
+        wins: [0, 0],
       };
       roundMatches.push(match);
       matches.push(match);
@@ -137,6 +143,8 @@ export interface KnockoutServerData {
     round: number;
     a: KnockoutServerRef;
     b: KnockoutServerRef;
+    bestOf?: number;
+    wins?: [number, number];
     places?: [number, number];
   }[];
   singles: { place: number; ref: KnockoutServerRef }[];
@@ -157,7 +165,17 @@ export const knockoutFromServer = (
   results: KnockoutResults;
 } => ({
   players: data.players,
-  matches: data.matches.map(m => ({ ...m, a: fromServerRef(m.a), b: fromServerRef(m.b) })),
+  matches: data.matches.map(m => ({
+    id: m.id,
+    group: m.group,
+    label: m.label,
+    round: m.round,
+    a: fromServerRef(m.a),
+    b: fromServerRef(m.b),
+    bestOf: m.bestOf ?? 1,
+    wins: m.wins ?? [0, 0],
+    places: m.places,
+  })),
   singles: data.singles.map(s => ({ place: s.place, ref: fromServerRef(s.ref) })),
   results: data.results,
 });

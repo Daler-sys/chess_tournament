@@ -11,6 +11,7 @@ import lila.core.i18n.Translate
 import lila.core.tournament.Status
 import lila.gathering.{ GreatPlayer, Thematic }
 import lila.rating.PerfType
+import lila.tournament.knockout.KnockoutSeries
 
 case class Tournament(
     id: TourId,
@@ -39,7 +40,9 @@ case class Tournament(
     hasChat: Boolean = true,
     knockout: Boolean = false,
     /** Knockout only: losers play a consolation bracket for the remaining places. */
-    consolation: Boolean = true
+    consolation: Boolean = true,
+    /** Knockout only: games in a pair, the first to win the majority takes it. 1 = a single game. */
+    knockoutBestOf: Int = 1
 ) extends lila.core.tournament.Tournament:
 
   def isCreated = status == Status.created
@@ -212,7 +215,9 @@ object Tournament:
       payouts = setup.payouts,
       hasChat = setup.hasChat | true,
       knockout = setup.knockout | false,
-      consolation = (setup.knockout | false) && (setup.consolation | true)
+      consolation = (setup.knockout | false) && (setup.consolation | true),
+      knockoutBestOf =
+        if setup.knockout | false then setup.knockoutBestOf | KnockoutSeries.default else 1
     )
 
   def scheduleAs(sched: Schedule, startsAt: Instant, minutes: Int)(using Translate) =

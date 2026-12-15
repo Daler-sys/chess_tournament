@@ -34,7 +34,8 @@ final class KnockoutApi(
                 players.sortBy(p => (-p.rating.value, p.userId.value)).map(_.userId),
                 identity,
                 tour.consolation
-              )
+              ),
+              tour.knockoutBestOf
             )
             .flatMap(_ => refresh(tour))
 
@@ -67,14 +68,24 @@ final class KnockoutApi(
         case Some(m) =>
           val isBlitz = m.blitzGameId.contains(game.id)
           KnockoutBracket.winnerOf(game.winnerUserId, game.blackPlayer.userId, isBlitz) match
-            case Some(winner) if isBlitz && game.winnerUserId.isEmpty =>
-              for
-                _ <- repo.setBlitzDraw(m.docId)
-                _ <- decide(m, winner)
-              yield ()
-            case Some(winner) => decide(m, winner)
+            case Some(winner) =>
+              awardPoint(m, game, winner, blitzDraw = isBlitz && game.winnerUserId.isEmpty)
             case None if m.blitzGameId.isEmpty => createBlitz(game, m)
             case None => funit
+
+  /** A game of the pair is over: the winner takes a point, and the pair is played until someone has enough.
+    */
+  private def awardPoint(m: MatchDoc, game: Game, winner: UserId, blitzDraw: Boolean): Funit =
+    m.sideOf(winner)
+      .so: side =>
+        // colours alternate: the side that had black gets white in the next game of the series
+        val nextWhite = m.whiteSide.fold(side)(KnockoutSeries.opposite)
+        repo
+          .claimPoint(m.docId, game.id, side, nextWhite, blitzDraw)
+          .flatMap:
+            case None => funit
+            case Some(updated) if updated.isSeriesOver => decide(m, winner)
+            case Some(_) => tournamentRepo.byId(m.tourId).flatMap(_.so(refresh))
 
   def removeByTour(tourId: lila.core.id.TourId): Funit = repo.removeByTour(tourId)
 
@@ -223,10 +234,12 @@ final class KnockoutApi(
             case (None, None) => decide(m, a)
 
   private def startGame(tour: Tournament, m: MatchDoc, pa: Player, pb: Player): Funit =
-    val (white, black) = if scala.util.Random.nextBoolean() then (pa, pb) else (pb, pa)
+    // colours alternate between the games of the series; the first game is random
+    val whiteSide = m.whiteSide | (if scala.util.Random.nextBoolean() then "a" else "b")
+    val (white, black) = if whiteSide == "a" then (pa, pb) else (pb, pa)
     idGenerator.game.flatMap: gameId =>
       repo
-        .claimGame(m.docId, gameId)
+        .claimGame(m.docId, gameId, whiteSide)
         .flatMap: claimed =>
           if !claimed then funit
           else

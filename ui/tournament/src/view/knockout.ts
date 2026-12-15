@@ -73,6 +73,16 @@ const stalemateNote = (
   return undefined;
 };
 
+/** Series score of a pair: only shown when the pair is played as a series of games. */
+const seriesScore = (match: KnockoutMatch): VNode | undefined =>
+  match.bestOf > 1 && match.wins[0] + match.wins[1] > 0
+    ? hl(
+        'div.kb-score',
+        { attrs: { title: `Серия до ${match.bestOf / 2 + 1} побед` } },
+        `${match.wins[0]} : ${match.wins[1]}`,
+      )
+    : undefined;
+
 const matchCard = (
   bracket: KnockoutBracket,
   match: KnockoutMatch,
@@ -80,12 +90,17 @@ const matchCard = (
   onResult?: KnockoutResultHandler,
 ): VNode => {
   const note = stalemateNote(bracket, match, results);
-  return hl('div.kb-match', { class: { 'kb-match--done': !!matchWinner(match, results) } }, [
-    playerRow(bracket, match, 'a', results, onResult),
-    playerRow(bracket, match, 'b', results, onResult),
-    note ? hl('div.kb-note', note) : undefined,
-    match.places ? hl('div.kb-places', `${match.places[0]}–${match.places[1]} место`) : undefined,
-  ]);
+  return hl(
+    'div.kb-match',
+    { class: { 'kb-match--done': !!matchWinner(match, results), 'kb-match--series': match.bestOf > 1 } },
+    [
+      playerRow(bracket, match, 'a', results, onResult),
+      playerRow(bracket, match, 'b', results, onResult),
+      seriesScore(match),
+      note ? hl('div.kb-note', note) : undefined,
+      match.places ? hl('div.kb-places', `${match.places[0]}–${match.places[1]} место`) : undefined,
+    ],
+  );
 };
 
 /** Round name from the end of a group: the last round is always its final. */
@@ -170,8 +185,7 @@ export const knockoutSection = (ctrl: TournamentController): VNode | undefined =
   const data = ctrl.data.knockout;
   if (!data) return undefined;
   const { results, ...bracket } = knockoutFromServer(data);
-  return hl('section.kb-section', [
-    hl('h2.kb-section__title', 'Сетка на выбывание'),
-    knockoutBracketView(bracket, results),
-  ]);
+  const bestOf = bracket.matches[0]?.bestOf ?? 1;
+  const title = bestOf > 1 ? `Сетка на выбывание · до ${bestOf / 2 + 1} побед` : 'Сетка на выбывание';
+  return hl('section.kb-section', [hl('h2.kb-section__title', title), knockoutBracketView(bracket, results)]);
 };

@@ -222,7 +222,15 @@ final class TournamentForm(val helpers: Helpers, showUi: TournamentShow)(
         ),
         form3.hiddenFalse(form.prefix("knockout")),
         form3.hiddenFalse(form.prefix("consolation"))
-      )
+      ),
+      form3.group(
+        form.prefix("knockoutBestOf"),
+        raw("Партий в паре"),
+        half = true,
+        help = raw(
+          "Только для турниров на выбывание. Пара идёт, пока один из игроков не выиграет большинство партий: «до 2 побед» — это серия максимум из трёх партий. Цвета в партиях чередуются, первая партия — случайно."
+        ).some
+      )(form3.select(_, lila.tournament.TournamentForm.bestOfChoices))
     )
 
   def spotlightAndTeamBattle(form: Form[?], tour: Option[Tournament])(using Context) =

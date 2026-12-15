@@ -85,6 +85,8 @@ final class TournamentShow(helpers: Helpers, gathering: GatheringUi)(
           s"${tour.nbPlayers} players compete in the ${showEnglishDate(tour.startsAt)} ${tour.name()}. " +
             (if tour.knockout then
                s"${tour.clock.show} ${tour.rated.name} knockout games are played" +
+                 (if tour.knockoutBestOf > 1 then s", best of ${tour.knockoutBestOf} in every pair,"
+                  else "") +
                  (if tour.consolation then " with a consolation bracket." else ".")
              else s"${tour.clock.show} ${tour.rated.name} games are played during ${tour.minutes} minutes.") +
             " " +
@@ -118,7 +120,10 @@ final class TournamentShow(helpers: Helpers, gathering: GatheringUi)(
               lila.gathering.ui.translateRated(tour.rated),
               separator,
               if tour.knockout then
-                frag(if tour.consolation then "на выбывание, с утешительной сеткой" else "на выбывание")
+                frag(
+                  if tour.consolation then "на выбывание, с утешительной сеткой" else "на выбывание",
+                  if tour.knockoutBestOf > 1 then s", до ${tour.knockoutBestOf / 2 + 1} побед в паре" else ""
+                )
               else trans.arena.arena(),
               (Granter.opt(_.ManageTournament) || ctx.is(tour.createdBy)).option(
                 frag(
@@ -250,10 +255,13 @@ final class TournamentShow(helpers: Helpers, gathering: GatheringUi)(
       )
 
     def forTour(tour: Tournament)(using Context) =
-      if tour.knockout then knockout(tour.consolation)
+      if tour.knockout then knockout(tour)
       else apply(tour.rated.some, tour.isPrivate.option(tour.id))
 
-    private def knockout(consolation: Boolean) =
+    private def knockout(tour: Tournament) =
+      val consolation = tour.consolation
+      val bestOf = tour.knockoutBestOf
+      val wins = bestOf / 2 + 1
       frag(
         h2("Формат"),
         p("Олимпийская система: проигравший пару выбывает, победитель проходит в следующий круг."),
@@ -269,12 +277,29 @@ final class TournamentShow(helpers: Helpers, gathering: GatheringUi)(
             )
           )
         ),
+        (if bestOf > 1 then
+           frag(
+             h2(s"Серия до $wins побед"),
+             p(
+               s"Пара играется серией: побеждает тот, кто первым выиграет $wins партии (максимум $bestOf партий). Цвета чередуются: цвет первой партии определяется случайно, дальше игроки меняются цветами в каждой следующей партии. Игрок, набравший нужное число побед, проходит дальше, остальные партии серии не играются."
+             )
+           )
+         else
+           frag(
+             h2("Одна партия"),
+             p("Победитель пары определяется результатом одной партии.")
+           )
+        ),
         h2("Ничьих нет"),
         p(
-          "Предложения ничьей отключены. Если партия закончилась патом, играется блиц 1+0 со случайными цветами. Если и блиц закончился патом, победа присуждается чёрным."
+          "Предложения ничьей отключены. Если партия закончилась патом, играется блиц 1+0 со случайными цветами. Если и блиц закончился патом, победа в этой партии присуждается чёрным."
         ),
-        h2("Как определяется победитель"),
-        p("Победитель пары определяется результатом партии. Цвета в каждой паре определяются случайно."),
+        h2("Какие цвета"),
+        p(
+          if bestOf > 1 then
+            "Цвета чередуются между партиями серии: в первой партии они определяются случайно."
+          else "Цвета в паре определяются случайно."
+        ),
         h2("Когда турнир заканчивается"),
         p(
           "Турнир идёт, пока не будут сыграны все пары сетки, даже если отведённое на турнир время уже истекло: начатые партии доигрываются, а недогранные пары не обрываются."
