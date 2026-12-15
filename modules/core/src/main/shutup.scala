@@ -22,3 +22,6 @@ trait TextAnalyser:
   def apply(raw: String): TextAnalysis
   def containsLink(raw: String): Boolean
   def isCritical(raw: String): Boolean
+
+trait TextMasker:
+  def mask(text: String): String

@@ -93,7 +93,7 @@ final class Auth(env: Env, accountC: => Account) extends LilaController(env):
         case None =>
           val prefillUsername = UserStrOrEmail(~switch.filter(_ != "1"))
           val form = api.loginFormFilled(prefillUsername)
-          Ok.page(views.auth.login(form))
+          Ok.page(views.auth.login(form, yandexEnabled = YandexAuth.enabled))
             .map(_.withCanonical(routes.Auth.login))
             .map(env.security.lilaCookie.ensure)
 

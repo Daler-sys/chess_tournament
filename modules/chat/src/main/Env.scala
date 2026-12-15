@@ -25,6 +25,7 @@ final class Env(
     flood: lila.core.security.FloodApi,
     spam: lila.core.security.SpamApi,
     shutupApi: lila.core.shutup.ShutupApi,
+    textMasker: lila.core.shutup.TextMasker,
     cacheApi: lila.memo.CacheApi
 )(using Executor)(using scheduler: Scheduler):
 

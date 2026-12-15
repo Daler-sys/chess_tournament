@@ -1,4 +1,7 @@
 package lila.puzzle
+
+import java.time.Instant
+
 import scalalib.ThreadLocalRandom.odds
 
 import lila.core.misc.puzzle.DailyChange
@@ -22,8 +25,20 @@ final private[puzzle] class DailyPuzzle(
   def get: Fu[Option[DailyPuzzle.WithHtml]] = cache.getUnit
 
   private def find: Fu[Option[DailyPuzzle.WithHtml]] =
-    findCurrent
-      .orElse(findNewBiased())
+    val now = nowInstant
+    val startOfToday = DailyPuzzleSchedule.startOfToday(now)
+
+    findCurrent(startOfToday)
+      .flatMap:
+        case puzzle @ Some(_) => fuccess(puzzle)
+        case None =>
+          findNewBiased(startOfToday).flatMap:
+            case puzzle @ Some(_) => fuccess(puzzle)
+            case None =>
+              findPrevious.addEffect:
+                case Some(puzzle) =>
+                  logger.warn(s"Daily puzzle fallback to previous ${puzzle.id}: no task for $startOfToday")
+                case None => ()
       .recover { case e: Exception =>
         logger.error("find daily", e)
         none
@@ -34,24 +49,55 @@ final private[puzzle] class DailyPuzzle(
         val ui = chessgroundMini(puzzle.fenAfterInitialMove.board, puzzle.color, puzzle.line.head.some)(span)
         DailyPuzzle.WithHtml(puzzle, Html(ui))
 
-  private def findCurrent = colls.puzzle:
-    _.find(bdoc(F.day.gt(nowInstant.minusDays(1))))
+  private def findCurrent(startOfToday: Instant) = colls.puzzle:
+    _.find(
+      bdoc(
+        F.day
+          .gte(startOfToday)
+          .lt(DailyPuzzleSchedule.startOfTomorrow(startOfToday))
+      )
+    )
+      .sort(sort.desc(F.day))
+      .one[Puzzle]
+
+  private def findPrevious = colls.puzzle:
+    _.find(bdoc(F.day.exists(true)))
       .sort(sort.desc(F.day))
       .one[Puzzle]
 
   private val maxTries = 10
   private val minPlaysBase = 9000
-  private def findNewBiased(tries: Int = 0): Fu[Option[Puzzle]] =
-    def tryAgainMaybe = (tries < maxTries).so(findNewBiased(tries + 1))
+  private def findNewBiased(
+      startOfToday: Instant,
+      tries: Int = 0,
+      rejectedIds: Set[PuzzleId] = Set.empty
+  ): Fu[Option[Puzzle]] =
     import PuzzleTheme.*
     val minPlays = minPlaysBase * (maxTries - tries) / maxTries
-    findNew(minPlays).flatMap:
-      case None => tryAgainMaybe
-      case Some(p) if p.hasTheme(anastasiaMate, arabianMate) && !odds(3) =>
-        tryAgainMaybe.dmap(_.orElse(p.some))
-      case p => fuccess(p)
 
-  private def findNew(minPlays: Int): Fu[Option[Puzzle]] =
+    def tryAgain(ids: Set[PuzzleId]): Fu[Option[Puzzle]] =
+      if tries < maxTries then findNewBiased(startOfToday, tries + 1, ids) else fuccess(none)
+
+    selectNew(minPlays, rejectedIds).flatMap:
+      case None => tryAgain(rejectedIds)
+      case Some(p) if p.hasTheme(anastasiaMate, arabianMate) && !odds(3) && tries < maxTries =>
+        tryAgain(rejectedIds + p.id).flatMap:
+          case found @ Some(_) => fuccess(found)
+          case None => claimDailyPuzzle(p, startOfToday)
+      case Some(p) => claimDailyPuzzle(p, startOfToday)
+
+  private def claimDailyPuzzle(puzzle: Puzzle, startOfToday: Instant): Fu[Option[Puzzle]] =
+    colls
+      .puzzle:
+        _.update.one(bid(puzzle.id) ++ F.day.exists(false), set(F.day -> startOfToday)).map(_.n > 0)
+      .flatMap:
+        case true =>
+          fuccess(puzzle.some).addEffect: _ =>
+            lila.common.Bus.pub(DailyChange(puzzle.id))
+            logger.info(s"Daily puzzle ${puzzle.id} for $startOfToday")
+        case false => findCurrent(startOfToday)
+
+  private def selectNew(minPlays: Int, rejectedIds: Set[PuzzleId]): Fu[Option[Puzzle]] =
     colls
       .path:
         _.aggregateOne(): framework =>
@@ -71,6 +117,7 @@ final private[puzzle] class DailyPuzzle(
                 pipe = List(
                   bdoc(
                     "$match" -> bdoc(
+                      Puzzle.BSONFields.id.nin(rejectedIds.map(_.value).toSeq),
                       Puzzle.BSONFields.plays.gt(minPlays),
                       Puzzle.BSONFields.day.exists(false),
                       Puzzle.BSONFields.issue.exists(false),
@@ -86,13 +133,7 @@ final private[puzzle] class DailyPuzzle(
             Sort(Descending("dayScore")),
             Limit(1)
           )
-      .flatMap:
-        _.flatMap(puzzleReader.readOpt).so { puzzle =>
-          colls
-            .puzzle(_.updateField(bid(puzzle.id), F.day, nowInstant))
-            .inject(puzzle.some)
-            .addEffect(_ => lila.common.Bus.pub(DailyChange(puzzle.id)))
-        }
+      .map(_.flatMap(puzzleReader.readOpt))
 
 object DailyPuzzle:
   type Try = () => Fu[Option[DailyPuzzle.WithHtml]]

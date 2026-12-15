@@ -6,7 +6,9 @@ import lila.common.Json.{ lightUser, given }
 import lila.core.LightUser
 import lila.core.user.LightUserApi
 
-final class ChatJsonView(lightUserApi: LightUserApi)(using Executor):
+final class ChatJsonView(lightUserApi: LightUserApi, textMasker: lila.core.shutup.TextMasker)(using
+    Executor
+):
 
   import ChatJsonView.*
 
@@ -22,12 +24,12 @@ final class ChatJsonView(lightUserApi: LightUserApi)(using Executor):
     for users <- chatUsers(chat.userIds)
     yield JsonChatLines:
       chat match
-        case c: MixedChat => JsArray(c.lines.map(lineWriter(users).writes))
-        case c: UserChat => JsArray(c.lines.map(userLineWriter(users).writes))
+        case c: MixedChat => JsArray(c.lines.map(lineWriter(users, textMasker).writes))
+        case c: UserChat => JsArray(c.lines.map(userLineWriter(users, textMasker).writes))
 
   private[chat] def asyncLine(line: Line): Fu[JsObject] =
     for users <- chatUsers(line.userIdMaybe.toSet)
-    yield lineWriter(users).writes(line)
+    yield lineWriter(users, textMasker).writes(line)
 
   private def chatUsers(userIds: Set[UserId]): Fu[LightUser.IdMap] =
     lightUserApi.asyncIdMapFallback(userIds - UserId.lichess)
@@ -45,9 +47,13 @@ final class ChatJsonView(lightUserApi: LightUserApi)(using Executor):
       "writeable" -> writeable
     )
 
-  def boardApi(chat: UserChat) = JsArray:
-    chat.lines.collect:
-      case l if l.isVisible => Json.obj("text" -> l.text, "user" -> l.userId)
+  def boardApi(chat: UserChat): Fu[JsArray] =
+    chatUsers(chat.userIds).map: users =>
+      JsArray:
+        chat.lines.collect:
+          case l if l.isVisible =>
+            val u = users.getOrElse(l.userId, LightUser.fallback(l.username))
+            Json.obj("text" -> maskUserLine(l, u, textMasker), "user" -> l.userId)
 
   def modApi(chat: UserChat): Fu[JsObject] =
     for users <- lightUserApi.asyncIdMapFallback(chat.userIds)
@@ -65,16 +71,22 @@ object ChatJsonView:
   given OWrites[ChatTimeout.Reason] = OWrites[ChatTimeout.Reason]: r =>
     Json.obj("key" -> r.key, "name" -> r.name)
 
-  private[chat] def lineWriter(users: LightUser.IdMap): OWrites[Line] = OWrites:
-    case l: UserLine => userLineWriter(users).writes(l)
-    case l: PlayerLine => playerLineWriter.writes(l)
+  private[chat] def lineWriter(
+      users: LightUser.IdMap,
+      textMasker: lila.core.shutup.TextMasker
+  ): OWrites[Line] = OWrites:
+    case l: UserLine => userLineWriter(users, textMasker).writes(l)
+    case l: PlayerLine => playerLineWriter(textMasker).writes(l)
 
-  def userLineWriter(users: LightUser.IdMap): OWrites[UserLine] = OWrites: l =>
+  def userLineWriter(
+      users: LightUser.IdMap,
+      textMasker: lila.core.shutup.TextMasker
+  ): OWrites[UserLine] = OWrites: l =>
     val u = users.getOrElse(l.userId, LightUser.fallback(l.username))
     Json
       .obj(
         "u" -> u.name,
-        "t" -> l.text
+        "t" -> maskUserLine(l, u, textMasker)
       )
       .add("r" -> l.troll)
       .add("d" -> l.deleted)
@@ -82,10 +94,17 @@ object ChatJsonView:
       .add("f" -> u.flair)
       .add("title" -> u.title)
 
-  val playerLineWriter: OWrites[PlayerLine] = OWrites: l =>
+  def playerLineWriter(textMasker: lila.core.shutup.TextMasker): OWrites[PlayerLine] = OWrites: l =>
     Json.obj(
       "c" -> l.color.name,
-      "t" -> l.text
+      "t" -> textMasker.mask(l.text)
     )
+
+  private def maskUserLine(
+      l: UserLine,
+      u: LightUser,
+      textMasker: lila.core.shutup.TextMasker
+  ): String =
+    if l.isSystem || u.isBot then l.text else textMasker.mask(l.text)
 
   val timeoutReasons = Json.toJson(ChatTimeout.Reason.all)

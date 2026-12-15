@@ -32,7 +32,6 @@ private object TaktikonScopeFilter:
     "streak",
     "storm",
     "racer",
-    "analysis",
     "opening",
     "editor",
     "import",
@@ -46,12 +45,12 @@ private object TaktikonScopeFilter:
   private def hidden(path: String): Boolean =
     val segments = path.split('/').filter(_.nonEmpty).toList match
       case lang :: rest if isLanguage(lang) => rest
-      case other                           => other
+      case other => other
 
     segments match
       case section :: _ if hiddenSections.contains(section) => true
-      case "training" :: "coordinate" :: _                  => true
-      case _                                                 => false
+      case "training" :: "coordinate" :: _ => true
+      case _ => false
 
   private def isLanguage(segment: String): Boolean =
     segment.length <= 3 && segment.forall(_.isLetter) && !nonLanguagePrefixes.contains(segment)
