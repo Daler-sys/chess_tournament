@@ -431,6 +431,7 @@ final class TournamentApi(
       else if tour.isStarted then
         for
           _ <- playerRepo.withdraw(tour.id, userId)
+          _ <- if tour.knockout then knockoutApi.forfeit(tour, userId) else funit
           pausable <-
             if isPause
             then cached.ranking(tour).map(_.ranking.get(userId).exists(_ < 7))
@@ -477,6 +478,21 @@ final class TournamentApi(
       .onGameFinished(game)
       .flatMap: isKnockout =>
         finishTournamentGame(game).flatMap(_ => if isKnockout then finishKnockoutIfComplete(game) else funit)
+
+  /** A knockout tournament plays until the bracket is over; the clock only stops a stuck bracket. */
+  private[tournament] def continueKnockout(tour: Tournament): Funit =
+    knockoutApi
+      .refresh(tour)
+      .flatMap(_ => knockoutApi.isComplete(tour))
+      .flatMap: complete =>
+        if complete then finish(tour)
+        else if tour.secondsToFinish.isZero then
+          knockoutApi
+            .hasOngoingGames(tour.id)
+            .flatMap:
+              case true => funit
+              case false => finish(tour)
+        else funit
 
   /** A knockout tournament ends as soon as the bracket has no more games to play. */
   private def finishKnockoutIfComplete(game: Game): Funit =
@@ -551,7 +567,12 @@ final class TournamentApi(
     tournamentRepo
       .withdrawableIds(userId, reason = "pausePlaybanned")
       .flatMap:
-        _.sequentiallyVoid(playerRepo.withdraw(_, userId))
+        _.sequentiallyVoid: tourId =>
+          for
+            _ <- playerRepo.withdraw(tourId, userId)
+            tour <- tournamentRepo.byId(tourId)
+            _ <- tour.filter(_.knockout).so(t => knockoutApi.forfeit(t, userId))
+          yield ()
 
   def isForBots(tourId: TourId): Fu[Boolean] =
     for tour <- cached.tourCache.byId(tourId)
@@ -563,9 +584,11 @@ final class TournamentApi(
       .flatMap:
         _.sequentiallyVoid: tourId =>
           Parallel(tourId, "kickFromTeam")(tournamentRepo.byId): tour =>
-            for _ <-
+            for
+              _ <-
                 if tour.isCreated then playerRepo.remove(tour.id, userId)
                 else playerRepo.withdraw(tour.id, userId)
+              _ <- if tour.knockout then knockoutApi.forfeit(tour, userId) else funit
             yield
               updateNbPlayers(tourId)
               duelStore.kick(tour, userId)
@@ -578,6 +601,7 @@ final class TournamentApi(
       else
         for
           _ <- playerRepo.remove(tourId, userId)
+          _ <- if tour.knockout then knockoutApi.forfeit(tour, userId) else funit
           _ <- tour.isStarted.so:
             for
               pairing <- pairingRepo.findPlaying(tour.id, userId)

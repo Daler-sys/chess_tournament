@@ -20,7 +20,7 @@ export type KnockoutResultHandler = (matchId: string, side: KnockoutSide) => voi
 const avatar = (player: KnockoutPlayer) =>
   player.flair
     ? hl('img.kb-avatar', {
-        attrs: { src: site.asset.flairSrc(player.flair as Flair), alt: '', loading: 'lazy' },
+        attrs: { src: site.asset.flairSrc(player.flair), alt: '', loading: 'lazy' },
       })
     : hl(
         'span.kb-avatar.kb-avatar--initials',
@@ -48,7 +48,7 @@ const playerRow = (
         'kb-row--bye': isBye,
         'kb-row--clickable': clickable,
       },
-      on: clickable ? { click: () => onResult!(match.id, side) } : undefined,
+      on: clickable && onResult ? { click: () => onResult(match.id, side) } : undefined,
     },
     player
       ? [avatar(player), hl('span.kb-name', player.name)]
@@ -80,16 +80,21 @@ const matchCard = (
   onResult?: KnockoutResultHandler,
 ): VNode => {
   const note = stalemateNote(bracket, match, results);
-  return hl(
-    'div.kb-match',
-    { class: { 'kb-match--done': !!matchWinner(match, results) } },
-    [
-      playerRow(bracket, match, 'a', results, onResult),
-      playerRow(bracket, match, 'b', results, onResult),
-      note && hl('div.kb-note', note),
-      match.places && hl('div.kb-places', `${match.places[0]}–${match.places[1]} место`),
-    ].filter(Boolean) as VNode[],
-  );
+  return hl('div.kb-match', { class: { 'kb-match--done': !!matchWinner(match, results) } }, [
+    playerRow(bracket, match, 'a', results, onResult),
+    playerRow(bracket, match, 'b', results, onResult),
+    note ? hl('div.kb-note', note) : undefined,
+    match.places ? hl('div.kb-places', `${match.places[0]}–${match.places[1]} место`) : undefined,
+  ]);
+};
+
+/** Round name from the end of a group: the last round is always its final. */
+const roundTitle = (round: number, rounds: number[], main: boolean): string => {
+  const fromEnd = rounds.length - rounds.indexOf(round);
+  if (!main) return rounds.length > 1 ? `Круг ${round}` : '';
+  if (fromEnd === 1) return 'Финал';
+  if (fromEnd === 2) return 'Полуфинал';
+  return `1/${2 ** (fromEnd - 1)} финала`;
 };
 
 const groupView = (
@@ -105,12 +110,13 @@ const groupView = (
     hl('h3.kb-group__title', label),
     hl(
       'div.kb-rounds',
-      rounds.map(round =>
-        hl(
-          'div.kb-round',
-          matches.filter(m => m.round === round).map(m => matchCard(bracket, m, results, onResult)),
-        ),
-      ),
+      rounds.map(round => {
+        const title = roundTitle(round, rounds, group === 'main');
+        return hl('div.kb-round', [
+          title && hl('div.kb-round__title', title),
+          ...matches.filter(m => m.round === round).map(m => matchCard(bracket, m, results, onResult)),
+        ]);
+      }),
     ),
   ]);
 };

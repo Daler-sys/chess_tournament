@@ -5,6 +5,7 @@ import chess.{ Black, ByColor, White }
 import monocle.syntax.all.*
 
 import lila.core.game.{ Game, GameRule, IdGenerator, NewPlayer, OnStart, Source }
+import lila.core.round.RoundBus
 import lila.core.userId.UserId
 
 final class KnockoutApi(
@@ -12,6 +13,8 @@ final class KnockoutApi(
     playerRepo: PlayerRepo,
     tournamentRepo: TournamentRepo,
     gameRepo: lila.core.game.GameRepo,
+    gameProxy: lila.core.game.GameProxy,
+    roundApi: lila.core.round.RoundApi,
     newPlayer: NewPlayer,
     onStart: OnStart,
     idGenerator: IdGenerator
@@ -26,7 +29,12 @@ final class KnockoutApi(
           repo
             .insert(
               tour.id,
-              KnockoutBracket.build(players.map(_.userId), ps => scala.util.Random.shuffle(ps))
+              KnockoutBracket.build(
+                // rating seeding: the strongest player meets the weakest one
+                players.sortBy(p => (-p.rating.value, p.userId.value)).map(_.userId),
+                identity,
+                tour.consolation
+              )
             )
             .flatMap(_ => refresh(tour))
 
@@ -87,16 +95,59 @@ final class KnockoutApi(
       .dmap: (matches, _) =>
         matches.nonEmpty && matches.forall(m => m.winner.isDefined || m.a == "bye" || m.b == "bye")
 
+  /** A player left the tournament: the opponent advances, and the running game is resigned. */
+  def forfeit(tour: Tournament, userId: UserId): Funit =
+    repo
+      .findByPlayer(tour.id, userId)
+      .flatMap:
+        case None => funit
+        case Some(m) =>
+          List(m.playerA, m.playerB).flatten
+            .find(_ != userId)
+            .so: winner =>
+              // decide first: the game is aborted/resigned afterwards, and must not be recreated
+              decide(m, winner).flatMap(_ => resignRunningGame(m, userId))
+
+  /** Resigns the running game, or aborts it when it is too early to resign. */
+  private def resignRunningGame(m: MatchDoc, userId: UserId): Funit =
+    m.blitzGameId
+      .orElse(m.gameId)
+      .so: gameId =>
+        gameProxy
+          .game(gameId)
+          .map: gameOpt =>
+            gameOpt
+              .filter(_.playable)
+              .foreach: game =>
+                game
+                  .player(userId)
+                  .foreach: player =>
+                    if game.resignable then roundApi.tell(gameId, RoundBus.Resign(player.id))
+                    else roundApi.tell(gameId, RoundBus.AbortForce)
+
+  /** A game of an undecided match is still being played. */
+  def hasOngoingGames(tourId: lila.core.id.TourId): Fu[Boolean] =
+    repo
+      .playingGameIds(tourId)
+      .flatMap:
+        _.sequentially: gameId =>
+          gameProxy.game(gameId).map(_.exists(_.isBeingPlayed))
+      .dmap(_.contains(true))
+
   private def decide(m: MatchDoc, winner: UserId): Funit =
-    val loser = List(m.playerA, m.playerB).flatten.find(_ != winner)
-    for
-      _ <- repo.setWinner(m.docId, winner)
-      _ <- (for to <- m.winnerTo; side <- m.winnerSide yield (to, side)).so: (to, side) =>
-        repo.setSlot(to, side, winner)
-      _ <- (for to <- m.loserTo; side <- m.loserSide; l <- loser yield (to, side, l)).so: (to, side, l) =>
-        repo.setSlot(to, side, l)
-      _ <- tournamentRepo.byId(m.tourId).flatMap(_.so(refresh))
-    yield ()
+    repo
+      .claimWinner(m.docId, winner)
+      .flatMap: claimed =>
+        if !claimed then funit
+        else
+          val loser = List(m.playerA, m.playerB).flatten.find(_ != winner)
+          for
+            _ <- (for to <- m.winnerTo; side <- m.winnerSide yield (to, side)).so: (to, side) =>
+              repo.setSlot(to, side, winner)
+            _ <- (for to <- m.loserTo; side <- m.loserSide; l <- loser yield (to, side, l)).so:
+              (to, side, l) => repo.setSlot(to, side, l)
+            _ <- tournamentRepo.byId(m.tourId).flatMap(_.so(refresh))
+          yield ()
 
   private def createBlitz(game: Game, m: MatchDoc): Funit =
     (for white <- game.whitePlayer.userId; black <- game.blackPlayer.userId yield (white, black)).so:
@@ -152,7 +203,8 @@ final class KnockoutApi(
                               _ = onStart.exec(blitz.id)
                             yield ()
 
-  private def refresh(tour: Tournament): Funit =
+  /** Creates the game of every match that has both players, e.g. after a restart or a result. */
+  def refresh(tour: Tournament): Funit =
     if tour.isFinished then funit
     else repo.readyMatches(tour.id).flatMap(_.sequentiallyVoid(createGame(tour, _)))
 
@@ -162,38 +214,46 @@ final class KnockoutApi(
         .byTourAndUserIds(tour.id, List(a, b))
         .flatMap: players =>
           val byUser = players.map(p => p.userId -> p).toMap
-          (for pa <- byUser.get(a); pb <- byUser.get(b) yield (pa, pb)).so: (pa, pb) =>
-            val (white, black) = if scala.util.Random.nextBoolean() then (pa, pb) else (pb, pa)
-            idGenerator.game.flatMap: gameId =>
-              repo
-                .claimGame(m.docId, gameId)
-                .flatMap: claimed =>
-                  if !claimed then funit
-                  else
-                    val fen: Option[chess.format.Fen.Full] = tour.position.map(_.into(chess.format.Fen.Full))
-                    val game = lila.core.game
-                      .newGame(
-                        chess = chess
-                          .Game(
-                            if tour.position.isEmpty then tour.variant
-                            else chess.variant.FromPosition,
-                            fen
-                          )
-                          .copy(clock = tour.clock.toClock.some),
-                        players = ByColor(
-                          newPlayer(White, white.userId, white.rating, white.provisional),
-                          newPlayer(Black, black.userId, black.rating, black.provisional)
-                        ),
-                        rated = tour.rated,
-                        source = Source.Arena,
-                        pgnImport = None,
-                        rules = Set(GameRule.noDraw)
-                      )
-                      .withId(gameId)
-                      .focus(_.metadata.tournamentId)
-                      .replace(tour.id.some)
-                      .start
-                    for
-                      _ <- gameRepo.insertDenormalized(game)
-                      _ = onStart.exec(game.id)
-                    yield ()
+          (byUser.get(a), byUser.get(b)) match
+            case (Some(pa), Some(pb)) if !pa.withdraw && !pb.withdraw => startGame(tour, m, pa, pb)
+            case (Some(pa), Some(pb)) if pa.withdraw && pb.withdraw => decide(m, pa.userId)
+            case (Some(pa), Some(pb)) => decide(m, if pa.withdraw then pb.userId else pa.userId)
+            case (Some(pa), None) => decide(m, pa.userId)
+            case (None, Some(pb)) => decide(m, pb.userId)
+            case (None, None) => decide(m, a)
+
+  private def startGame(tour: Tournament, m: MatchDoc, pa: Player, pb: Player): Funit =
+    val (white, black) = if scala.util.Random.nextBoolean() then (pa, pb) else (pb, pa)
+    idGenerator.game.flatMap: gameId =>
+      repo
+        .claimGame(m.docId, gameId)
+        .flatMap: claimed =>
+          if !claimed then funit
+          else
+            val fen: Option[chess.format.Fen.Full] = tour.position.map(_.into(chess.format.Fen.Full))
+            val game = lila.core.game
+              .newGame(
+                chess = chess
+                  .Game(
+                    if tour.position.isEmpty then tour.variant
+                    else chess.variant.FromPosition,
+                    fen
+                  )
+                  .copy(clock = tour.clock.toClock.some),
+                players = ByColor(
+                  newPlayer(White, white.userId, white.rating, white.provisional),
+                  newPlayer(Black, black.userId, black.rating, black.provisional)
+                ),
+                rated = tour.rated,
+                source = Source.Arena,
+                pgnImport = None,
+                rules = Set(GameRule.noDraw)
+              )
+              .withId(gameId)
+              .focus(_.metadata.tournamentId)
+              .replace(tour.id.some)
+              .start
+            for
+              _ <- gameRepo.insertDenormalized(game)
+              _ = onStart.exec(game.id)
+            yield ()

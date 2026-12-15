@@ -27,6 +27,18 @@ class KnockoutBracketTest extends munit.FunSuite:
     assertEquals(placeMatches(plan), Set(1 -> 2))
     assertEquals(plan.singles.map(_.place), List(3))
 
+  test("without consolation only the main bracket is played"):
+    val plan = KnockoutBracket.build(players(8), keepOrder, consolation = false)
+    assertEquals(plan.matches.map(_.group).toSet, Set("main"))
+    assertEquals(plan.matches.size, 7)
+    assertEquals(placeMatches(plan), Set(1 -> 2))
+    assertEquals(plan.singles, Nil)
+
+  test("without consolation the round 1 loser gets no place"):
+    val plan = KnockoutBracket.build(players(3), keepOrder, consolation = false)
+    assertEquals(placeMatches(plan), Set(1 -> 2))
+    assertEquals(plan.singles, Nil)
+
   test("a draw in the bracket game starts a blitz"):
     assertEquals(KnockoutBracket.winnerOf(None, Some(UserId("black")), isBlitz = false), None)
 

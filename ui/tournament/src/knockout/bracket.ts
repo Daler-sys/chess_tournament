@@ -101,9 +101,9 @@ const buildGroup = (
     if (winners.length === 1) {
       roundMatches[0].places = [base, base + 1];
     } else {
-      const losers = roundMatches
+      const losers: KnockoutRef[] = roundMatches
         .filter(m => !isBye(m))
-        .map(m => ({ kind: 'loser', match: m.id }) as KnockoutRef);
+        .map(m => ({ kind: 'loser', match: m.id }));
       const subBase = base + roundMatches.length;
       const subLabel = `Места ${subBase}–${subBase + losers.length - 1}`;
       buildGroup(losers, subBase, `${group}.${round}`, subLabel, matches, singles);
@@ -116,7 +116,7 @@ const buildGroup = (
 export const buildKnockout = (players: KnockoutPlayer[]): KnockoutBracket => {
   const matches: KnockoutMatch[] = [];
   const singles: KnockoutPlace[] = [];
-  const refs = players.map(player => ({ kind: 'player', id: player.id }) as KnockoutRef);
+  const refs: KnockoutRef[] = players.map(player => ({ kind: 'player', id: player.id }));
   buildGroup(refs, 1, 'main', 'Основная сетка', matches, singles);
   return { players, matches, singles };
 };

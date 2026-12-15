@@ -46,7 +46,7 @@ final class TournamentShow(helpers: Helpers, gathering: GatheringUi)(
           ,
           div(cls := "tour__main")(div(cls := "box")),
           tour.isCreated.option(div(cls := "tour__faq"):
-            faq(tour.rated.some, tour.isPrivate.option(tour.id)))
+            faq.forTour(tour))
         )
 
   def restricted(tour: Tournament)(using ctx: Context) =
@@ -68,7 +68,7 @@ final class TournamentShow(helpers: Helpers, gathering: GatheringUi)(
             )
         ),
         tour.isCreated.option(div(cls := "tour__faq"):
-          faq(tour.rated.some, tour.isPrivate.option(tour.id)))
+          faq.forTour(tour))
       )
 
   private def basePage(tour: Tournament)(using ctx: Context) =
@@ -83,7 +83,11 @@ final class TournamentShow(helpers: Helpers, gathering: GatheringUi)(
         url = routeUrl(routes.Tournament.show(tour.id)),
         description =
           s"${tour.nbPlayers} players compete in the ${showEnglishDate(tour.startsAt)} ${tour.name()}. " +
-            s"${tour.clock.show} ${tour.rated.name} games are played during ${tour.minutes} minutes. " +
+            (if tour.knockout then
+               s"${tour.clock.show} ${tour.rated.name} knockout games are played" +
+                 (if tour.consolation then " with a consolation bracket." else ".")
+             else s"${tour.clock.show} ${tour.rated.name} games are played during ${tour.minutes} minutes.") +
+            " " +
             tour.winnerId.fold("Winner is not yet decided."): winnerId =>
               s"${titleNameOrId(winnerId)} takes the prize home!"
       )
@@ -113,7 +117,9 @@ final class TournamentShow(helpers: Helpers, gathering: GatheringUi)(
               ),
               lila.gathering.ui.translateRated(tour.rated),
               separator,
-              trans.arena.arena(),
+              if tour.knockout then
+                frag(if tour.consolation then "на выбывание, с утешительной сеткой" else "на выбывание")
+              else trans.arena.arena(),
               (Granter.opt(_.ManageTournament) || ctx.is(tour.createdBy)).option(
                 frag(
                   " ",
@@ -241,6 +247,38 @@ final class TournamentShow(helpers: Helpers, gathering: GatheringUi)(
           )
         ),
         div(cls := "body")(apply())
+      )
+
+    def forTour(tour: Tournament)(using Context) =
+      if tour.knockout then knockout(tour.consolation)
+      else apply(tour.rated.some, tour.isPrivate.option(tour.id))
+
+    private def knockout(consolation: Boolean) =
+      frag(
+        h2("Формат"),
+        p("Олимпийская система: проигравший пару выбывает, победитель проходит в следующий круг."),
+        h2("Как составляются пары"),
+        p(
+          "Пары первого круга составляются по рейтингу: самый сильный игрок играет с самым слабым, второй по силе — с предпоследним и так далее. Если игроков нечётное число, сильнейшие проходят в следующий круг без игры (bye)."
+        ),
+        consolation.option(
+          frag(
+            h2("Утешительная сетка"),
+            p(
+              "Проигравшие продолжают играть между собой за остальные места: проигравшие первого круга разыгрывают места 5–8, проигравшие полуфиналов — 3–4 место."
+            )
+          )
+        ),
+        h2("Ничьих нет"),
+        p(
+          "Предложения ничьей отключены. Если партия закончилась патом, играется блиц 1+0 со случайными цветами. Если и блиц закончился патом, победа присуждается чёрным."
+        ),
+        h2("Как определяется победитель"),
+        p("Победитель пары определяется результатом партии. Цвета в каждой паре определяются случайно."),
+        h2("Когда турнир заканчивается"),
+        p(
+          "Турнир идёт, пока не будут сыграны все пары сетки, даже если отведённое на турнир время уже истекло: начатые партии доигрываются, а недогранные пары не обрываются."
+        )
       )
 
     def apply(rated: Option[Rated] = None, privateId: Option[TourId] = None)(using Context) =

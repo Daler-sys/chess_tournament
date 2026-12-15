@@ -208,11 +208,20 @@ final class TournamentForm(val helpers: Helpers, showUi: TournamentShow)(
           form.prefix("knockout"),
           raw("Турнир на выбывание"),
           help = raw(
-            "Олимпийская система: проигравший выбывает, но доигрывает за лучшее возможное место. Пат — блиц 1+0."
+            "Олимпийская система: проигравший выбывает, победитель проходит дальше. Пары — по рейтингу: сильнейший против слабейшего. Пат — блиц 1+0, повторный пат — победа чёрным."
           ).some,
           half = true
         ),
-        form3.hiddenFalse(form.prefix("knockout"))
+        form3.checkboxGroup(
+          form.prefix("consolation"),
+          raw("Утешительная сетка"),
+          help = raw(
+            "Проигравшие играют между собой за остальные места. Без неё проигравший сразу покидает турнир."
+          ).some,
+          half = true
+        ),
+        form3.hiddenFalse(form.prefix("knockout")),
+        form3.hiddenFalse(form.prefix("consolation"))
       )
     )
 

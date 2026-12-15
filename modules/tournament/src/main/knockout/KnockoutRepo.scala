@@ -99,6 +99,23 @@ final class KnockoutRepo(coll: Coll)(using Executor):
       .listAll()
       .dmap(_.flatMap(readMatch))
 
+  /** The undecided match with both players known. A player can only be in one at a time; bye matches and
+    * matches waiting for another result are skipped.
+    */
+  def findByPlayer(tourId: TourId, userId: UserId): Fu[Option[MatchDoc]] =
+    coll
+      .find(
+        bdoc(
+          "tid" -> tourId,
+          "win" -> bdoc("$exists" -> false),
+          "a" -> bdoc("$regex" -> "^p:"),
+          "b" -> bdoc("$regex" -> "^p:"),
+          "$or" -> List(bdoc("a" -> s"p:${userId.value}"), bdoc("b" -> s"p:${userId.value}"))
+        )
+      )
+      .one[Bdoc]
+      .dmap(_.flatMap(readMatch))
+
   /** The game a player is currently playing in this knockout tournament. */
   def currentGameId(tourId: TourId, userId: UserId): Fu[Option[GameId]] =
     coll
@@ -106,10 +123,31 @@ final class KnockoutRepo(coll: Coll)(using Executor):
         bdoc(
           "tid" -> tourId,
           "win" -> bdoc("$exists" -> false),
-          "$or" -> List(bdoc("a" -> s"p:${userId.value}"), bdoc("b" -> s"p:${userId.value}"))
+          "a" -> bdoc("$regex" -> "^p:"),
+          "b" -> bdoc("$regex" -> "^p:"),
+          "$and" -> List(
+            bdoc(
+              "$or" -> List(bdoc("gid" -> bdoc("$exists" -> true)), bdoc("bgid" -> bdoc("$exists" -> true)))
+            ),
+            bdoc("$or" -> List(bdoc("a" -> s"p:${userId.value}"), bdoc("b" -> s"p:${userId.value}")))
+          )
         )
       )
       .one[Bdoc]
+      .dmap(_.flatMap(readMatch).flatMap(m => m.blitzGameId.orElse(m.gameId)))
+
+  /** The games attached to matches that are not decided yet. */
+  def playingGameIds(tourId: TourId): Fu[List[GameId]] =
+    coll
+      .find(
+        bdoc(
+          "tid" -> tourId,
+          "win" -> bdoc("$exists" -> false),
+          "$or" -> List(bdoc("gid" -> bdoc("$exists" -> true)), bdoc("bgid" -> bdoc("$exists" -> true)))
+        )
+      )
+      .cursor[Bdoc]()
+      .listAll()
       .dmap(_.flatMap(readMatch).flatMap(m => m.blitzGameId.orElse(m.gameId)))
 
   def findByGame(gameId: GameId): Fu[Option[MatchDoc]] =
@@ -118,16 +156,19 @@ final class KnockoutRepo(coll: Coll)(using Executor):
       .one[Bdoc]
       .dmap(_.flatMap(readMatch))
 
-  /** Only the first caller gets to create the game of a match. */
+  /** Only the first caller gets to create the game of an undecided match. */
   def claimGame(docId: String, gameId: GameId): Fu[Boolean] =
     coll.update
-      .one(bdoc("_id" -> docId, "gid" -> bdoc("$exists" -> false)), set("gid" -> gameId))
+      .one(
+        bdoc("_id" -> docId, "gid" -> bdoc("$exists" -> false), "win" -> bdoc("$exists" -> false)),
+        set("gid" -> gameId)
+      )
       .map(_.n == 1)
 
   def claimBlitzGame(docId: String, gameId: GameId, blackSide: String): Fu[Boolean] =
     coll.update
       .one(
-        bdoc("_id" -> docId, "bgid" -> bdoc("$exists" -> false)),
+        bdoc("_id" -> docId, "bgid" -> bdoc("$exists" -> false), "win" -> bdoc("$exists" -> false)),
         set("bgid" -> gameId, "bblack" -> blackSide) ++ unset("bdraw")
       )
       .map(_.n == 1)
@@ -144,8 +185,11 @@ final class KnockoutRepo(coll: Coll)(using Executor):
   def clearBlitz(docId: String): Funit =
     coll.update.one(bdoc("_id" -> docId), unset("bgid", "bblack", "bdraw")).void
 
-  def setWinner(docId: String, winner: UserId): Funit =
-    coll.update.one(bdoc("_id" -> docId), set("win" -> winner)).void
+  /** Only the first caller gets to decide the match. */
+  def claimWinner(docId: String, winner: UserId): Fu[Boolean] =
+    coll.update
+      .one(bdoc("_id" -> docId, "win" -> bdoc("$exists" -> false)), set("win" -> winner))
+      .map(_.n == 1)
 
   def setSlot(docId: String, side: String, userId: UserId): Funit =
     coll.update.one(bdoc("_id" -> docId), set(side -> s"p:${userId.value}")).void

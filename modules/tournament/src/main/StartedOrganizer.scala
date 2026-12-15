@@ -37,11 +37,11 @@ final private class StartedOrganizer(
       .void
 
   private def processTour(tour: Tournament): Funit =
-    if tour.secondsToFinish.isZero then api.finish(tour)
-    else if api.killSchedule contains tour.id then
+    if api.killSchedule contains tour.id then
       api.killSchedule.remove(tour.id)
       api.finish(tour)
-    else if tour.knockout then funit // knockout games are created by KnockoutApi
+    else if tour.knockout then api.continueKnockout(tour)
+    else if tour.secondsToFinish.isZero then api.finish(tour)
     else if tour.nbPlayers < 2 then funit
     else if tour.nbPlayers < 30 then
       playerRepo.nbActivePlayers(tour.id).flatMap { nb =>

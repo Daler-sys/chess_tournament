@@ -32,8 +32,8 @@ export function main(ctrl: TournamentController): MaybeVNodes {
   const knockout = !!ctrl.data.knockout;
   return [
     header(ctrl),
-    knockoutSection(ctrl),
     gameId ? joinTheGame(gameId) : !knockout && ctrl.isIn() ? notice(ctrl) : null,
+    knockoutSection(ctrl),
     teamStanding(ctrl, 'started'),
     knockout ? null : controls(ctrl),
     knockout ? null : standing(ctrl, 'started'),

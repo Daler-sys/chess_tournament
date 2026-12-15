@@ -3,8 +3,8 @@ package knockout
 
 import lila.core.userId.UserId
 
-/** Single elimination bracket with consolation places. Round 1 pairs are random, later rounds follow the
-  * tree.
+/** Single elimination bracket with consolation places. Round 1 pairs are seeded by rating (the strongest
+  * meets the weakest), later rounds follow the tree.
   *
   * Losers of each round play a sub-bracket for the places right below the winners of that round.
   */
@@ -37,8 +37,13 @@ object KnockoutBracket:
   def winnerOf(winner: Option[UserId], black: Option[UserId], isBlitz: Boolean): Option[UserId] =
     winner.orElse(if isBlitz then black else None)
 
-  def build(players: List[UserId], random: List[UserId] => List[UserId]): Plan =
-    val (matches, singles) = group(random(players).map(Slot.Player(_)), 1, "main", "Основная сетка")
+  def build(
+      players: List[UserId],
+      seeding: List[UserId] => List[UserId],
+      consolation: Boolean = true
+  ): Plan =
+    val (matches, singles) =
+      group(seeding(players).map(Slot.Player(_)), 1, "main", "Основная сетка", consolation)
     Plan(matches, singles)
 
   private def nextPowerOfTwo(n: Int): Int = Iterator.iterate(1)(_ * 2).find(_ >= n).get
@@ -51,7 +56,8 @@ object KnockoutBracket:
       slots: List[Slot],
       base: Int,
       id: String,
-      label: String
+      label: String,
+      consolation: Boolean
   ): (List[Match], List[Single]) =
     slots match
       case Nil => (Nil, Nil)
@@ -59,14 +65,15 @@ object KnockoutBracket:
       case _ =>
         val seeds = seedOrder(nextPowerOfTwo(slots.size))
         val entrants = seeds.map(seed => if seed <= slots.size then slots(seed - 1) else Slot.Bye)
-        rounds(entrants, 1, base, id, label)
+        rounds(entrants, 1, base, id, label, consolation)
 
   private def rounds(
       entrants: List[Slot],
       round: Int,
       base: Int,
       id: String,
-      label: String
+      label: String,
+      consolation: Boolean
   ): (List[Match], List[Single]) =
     if entrants.sizeIs <= 1 then (Nil, Nil)
     else
@@ -82,10 +89,13 @@ object KnockoutBracket:
         else roundMatches
       if isFinal then (matches, Nil)
       else
-        val losers = roundMatches.filterNot(_.hasBye).map(m => Slot.Loser(m.id))
-        val subBase = base + roundMatches.size
-        val subLabel = s"Места $subBase–${subBase + losers.size - 1}"
-        val (subMatches, subSingles) = group(losers, subBase, s"$id.$round", subLabel)
+        val (subMatches, subSingles) =
+          if consolation then
+            val losers = roundMatches.filterNot(_.hasBye).map(m => Slot.Loser(m.id))
+            val subBase = base + roundMatches.size
+            val subLabel = s"Места $subBase–${subBase + losers.size - 1}"
+            group(losers, subBase, s"$id.$round", subLabel, consolation)
+          else (Nil, Nil)
         val winners = roundMatches.map(m => Slot.Winner(m.id))
-        val (nextMatches, nextSingles) = rounds(winners, round + 1, base, id, label)
+        val (nextMatches, nextSingles) = rounds(winners, round + 1, base, id, label, consolation)
         (matches ++ subMatches ++ nextMatches, subSingles ++ nextSingles)

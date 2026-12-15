@@ -37,7 +37,9 @@ case class Tournament(
     description: Option[String] = None,
     payouts: Option[Payouts] = None,
     hasChat: Boolean = true,
-    knockout: Boolean = false
+    knockout: Boolean = false,
+    /** Knockout only: losers play a consolation bracket for the remaining places. */
+    consolation: Boolean = true
 ) extends lila.core.tournament.Tournament:
 
   def isCreated = status == Status.created
@@ -209,7 +211,8 @@ object Tournament:
       description = setup.description,
       payouts = setup.payouts,
       hasChat = setup.hasChat | true,
-      knockout = setup.knockout | false
+      knockout = setup.knockout | false,
+      consolation = (setup.knockout | false) && (setup.consolation | true)
     )
 
   def scheduleAs(sched: Schedule, startsAt: Instant, minutes: Int)(using Translate) =
