@@ -97,6 +97,7 @@ final class ChallengeUi(helpers: Helpers):
       case GameRule.noGiveTime => ("No giving of time", Flair("objects.alarm-clock"));
       case GameRule.noClaimWin => ("No claiming of win", Flair("objects.hourglass-done"));
       case GameRule.noEarlyDraw => ("No early draw", Flair("people.handshake-light-skin-tone"));
+      case GameRule.noDraw => ("No draw offers", Flair("symbols.cross-mark"));
 
   def mine(
       c: Challenge,

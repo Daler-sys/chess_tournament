@@ -74,7 +74,9 @@ final class JsonView(
     import pov.*
     Json
       .obj(
-        "game" -> gameJsonView.baseWithChessDenorm(game, initialFen),
+        "game" -> gameJsonView
+          .baseWithChessDenorm(game, initialFen)
+          .add("noDraw" -> game.hasRule(_.noDraw).option(true)),
         "player" -> {
           commonPlayerJson(game, player, users(pov.color), flags) ++ Json
             .obj(

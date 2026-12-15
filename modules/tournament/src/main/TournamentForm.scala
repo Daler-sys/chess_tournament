@@ -41,7 +41,10 @@ final class TournamentForm:
       streakable = forClas.not.some,
       description = none,
       payouts = none,
-      hasChat = forClas.not.some
+      hasChat = forClas.not.some,
+      knockout = none,
+      consolation = Some(true),
+      knockoutBestOf = Some(knockout.KnockoutSeries.default)
     )
 
   def edit(leaderTeams: List[LightTeam], tour: Tournament)(using Me) =
@@ -65,7 +68,10 @@ final class TournamentForm:
       streakable = tour.streakable.some,
       description = tour.description,
       payouts = tour.payouts,
-      hasChat = tour.hasChat.some
+      hasChat = tour.hasChat.some,
+      knockout = tour.knockout.some,
+      consolation = tour.consolation.some,
+      knockoutBestOf = tour.knockoutBestOf.some
     )
 
   private def form(leaderTeams: List[LightTeam], prev: Option[Tournament])(using Me) =
@@ -118,7 +124,10 @@ final class TournamentForm:
       "streakable" -> optional(boolean),
       "description" -> optional(cleanNonEmptyText),
       "payouts" -> (if manager then optional(cleanNonEmptyText.into[Payouts]) else ignored(none)),
-      "hasChat" -> optional(boolean)
+      "hasChat" -> optional(boolean),
+      "knockout" -> optional(boolean),
+      "consolation" -> optional(boolean),
+      "knockoutBestOf" -> optional(numberIn(TournamentForm.bestOfValues))
     )(TournamentSetup.apply)(unapply)
       .verifying("Invalid clock", _.validClock(prev))
       .verifying("Invalid clock for bot games", _.validClockForBots(prev))
@@ -140,6 +149,9 @@ object TournamentForm:
   val waitMinutes = Seq(1, 2, 3, 5, 10, 15, 20, 30, 45, 60)
   val waitMinuteChoices = options(waitMinutes, "%d minute{s}")
   val waitMinuteDefault = 5
+
+  val bestOfValues: List[Int] = knockout.KnockoutSeries.choices
+  val bestOfChoices = options(bestOfValues, n => if n == 1 then "Одна партия" else s"До ${n / 2 + 1} побед")
 
   val validVariants =
     List(Standard, Chess960, KingOfTheHill, ThreeCheck, Antichess, Atomic, Horde, RacingKings, Crazyhouse)
@@ -182,7 +194,10 @@ private[tournament] case class TournamentSetup(
     streakable: Option[Boolean],
     description: Option[String],
     payouts: Option[Payouts],
-    hasChat: Option[Boolean]
+    hasChat: Option[Boolean],
+    knockout: Option[Boolean],
+    consolation: Option[Boolean],
+    knockoutBestOf: Option[Int]
 ):
   def validClock(prev: Option[Tournament]) =
     sameClock(prev) ||
@@ -251,7 +266,15 @@ private[tournament] case class TournamentSetup(
         teamBattle = old.teamBattle,
         description = description,
         payouts = payouts,
-        hasChat = hasChat | true
+        hasChat = hasChat | true,
+        knockout = if old.isCreated then (knockout | old.knockout) else old.knockout,
+        consolation =
+          if old.isCreated then (knockout | old.knockout) && (consolation | old.consolation)
+          else old.consolation,
+        knockoutBestOf =
+          if !old.isCreated then old.knockoutBestOf
+          else if knockout | old.knockout then knockoutBestOf | old.knockoutBestOf
+          else 1
       )
 
   // update only fields that are specified
@@ -276,7 +299,13 @@ private[tournament] case class TournamentSetup(
         teamBattle = old.teamBattle,
         description = description.fold(old.description)(_.nonEmptyOption),
         payouts = payouts.fold(old.payouts)(_.nonEmptyOption),
-        hasChat = hasChat | old.hasChat
+        hasChat = hasChat | old.hasChat,
+        knockout = if old.isCreated then (knockout | old.knockout) else old.knockout,
+        consolation = if old.isCreated then consolation | old.consolation else old.consolation,
+        knockoutBestOf =
+          if !old.isCreated then old.knockoutBestOf
+          else if knockout | old.knockout then knockoutBestOf | old.knockoutBestOf
+          else 1
       )
 
   def automodText = List(name, description).flatten.mkString("\n")

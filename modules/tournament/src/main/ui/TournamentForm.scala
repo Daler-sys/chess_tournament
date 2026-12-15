@@ -202,7 +202,35 @@ final class TournamentForm(val helpers: Helpers, showUi: TournamentShow)(
           half = true
         ),
         form3.hiddenFalse(form.prefix("hasChat"))
-      )
+      ),
+      form3.split(
+        form3.checkboxGroup(
+          form.prefix("knockout"),
+          raw("Турнир на выбывание"),
+          help = raw(
+            "Олимпийская система: проигравший выбывает, победитель проходит дальше. Пары — по рейтингу: сильнейший против слабейшего. Пат — блиц 1+0, повторный пат — победа чёрным."
+          ).some,
+          half = true
+        ),
+        form3.checkboxGroup(
+          form.prefix("consolation"),
+          raw("Утешительная сетка"),
+          help = raw(
+            "Проигравшие играют между собой за остальные места. Без неё проигравший сразу покидает турнир."
+          ).some,
+          half = true
+        ),
+        form3.hiddenFalse(form.prefix("knockout")),
+        form3.hiddenFalse(form.prefix("consolation"))
+      ),
+      form3.group(
+        form.prefix("knockoutBestOf"),
+        raw("Партий в паре"),
+        half = true,
+        help = raw(
+          "Только для турниров на выбывание. Пара идёт, пока один из игроков не выиграет большинство партий: «до 2 побед» — это серия максимум из трёх партий. Цвета в партиях чередуются, первая партия — случайно."
+        ).some
+      )(form3.select(_, lila.tournament.TournamentForm.bestOfChoices))
     )
 
   def spotlightAndTeamBattle(form: Form[?], tour: Option[Tournament])(using Context) =

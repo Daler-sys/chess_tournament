@@ -11,6 +11,7 @@ import type { TournamentData } from '../interfaces';
 import { controls, standing, podium } from './arena';
 import { teamStanding } from './battle';
 import header from './header';
+import { knockoutSection } from './knockout';
 import playerInfo from './playerInfo';
 import teamInfo from './teamInfo';
 
@@ -72,13 +73,20 @@ function stats(ctrl: TournamentController): VNode | undefined {
 export const name = 'finished';
 
 export function main(ctrl: TournamentController): MaybeVNodes {
+  const knockout = !!ctrl.data.knockout;
   return [
-    h('div.podium-wrap', [confetti(ctrl.data), header(ctrl), teamStanding(ctrl, 'finished') || podium(ctrl)]),
-    controls(ctrl),
-    standing(ctrl),
+    h('div.podium-wrap', [
+      confetti(ctrl.data),
+      header(ctrl),
+      knockout ? null : teamStanding(ctrl, 'finished') || podium(ctrl),
+    ]),
+    knockoutSection(ctrl),
+    knockout ? null : controls(ctrl),
+    knockout ? null : standing(ctrl),
   ];
 }
 
 export function table(ctrl: TournamentController): VNode | undefined {
+  if (ctrl.data.knockout) return ctrl.playerInfo.id ? playerInfo(ctrl) : undefined;
   return ctrl.playerInfo.id ? playerInfo(ctrl) : ctrl.teamInfo.requested ? teamInfo(ctrl) : stats(ctrl);
 }

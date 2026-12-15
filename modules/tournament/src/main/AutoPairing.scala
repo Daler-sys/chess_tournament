@@ -4,7 +4,7 @@ import alleycats.Zero
 import chess.{ Black, ByColor, Color, IntRating, White }
 import monocle.syntax.all.*
 
-import lila.core.game.Source
+import lila.core.game.{ GameRule, Source }
 
 final class AutoPairing(
     gameRepo: lila.core.game.GameRepo,
@@ -29,7 +29,8 @@ final class AutoPairing(
         players = ByColor(makePlayer(White, pairing.player1), makePlayer(Black, pairing.player2)),
         rated = tour.rated,
         source = Source.Arena,
-        pgnImport = None
+        pgnImport = None,
+        rules = if tour.knockout then Set(GameRule.noDraw) else Set.empty
       )
       .withId(pairing.pairing.gameId)
       .focus(_.metadata.tournamentId)

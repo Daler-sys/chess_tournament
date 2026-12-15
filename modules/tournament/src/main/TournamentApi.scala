@@ -30,6 +30,7 @@ final class TournamentApi(
     gameRepo: lila.core.game.GameRepo,
     playerRepo: PlayerRepo,
     pairingRepo: PairingRepo,
+    knockoutApi: knockout.KnockoutApi,
     tournamentRepo: TournamentRepo,
     apiJsonView: ApiJsonView,
     autoPairing: AutoPairing,
@@ -209,7 +210,9 @@ final class TournamentApi(
 
   private[tournament] def start(oldTour: Tournament): Funit =
     Parallel(oldTour.id, "start")(cached.tourCache.created): tour =>
-      for _ <- tournamentRepo.setStatus(tour.id, Status.started)
+      for
+        _ <- tournamentRepo.setStatus(tour.id, Status.started)
+        _ <- if tour.knockout then knockoutApi.start(tour) else funit
       yield
         cached.tourCache.clear(tour.id)
         socket.reload(tour.id)
@@ -219,6 +222,7 @@ final class TournamentApi(
     _ <- tournamentRepo.remove(tour).void
     _ <- pairingRepo.removeByTour(tour.id)
     _ <- playerRepo.removeByTour(tour.id)
+    _ <- knockoutApi.removeByTour(tour.id)
   yield
     cached.tourCache.clear(tour.id)
     publish()
@@ -229,14 +233,16 @@ final class TournamentApi(
       pairingRepo
         .count(tour.id)
         .flatMap:
-          case 0 => destroy(tour)
+          case 0 if !tour.knockout => destroy(tour)
           case _ =>
             for
               _ <- tournamentRepo.setStatus(tour.id, Status.finished)
               _ <- playerRepo.unWithdraw(tour.id)
               _ <- pairingRepo.removePlaying(tour.id)
-              winner <- playerRepo.winner(tour.id)
-              _ <- winner.so(p => tournamentRepo.setWinnerId(tour.id, p.userId))
+              winner <-
+                if tour.knockout then knockoutApi.champion(tour)
+                else playerRepo.winner(tour.id).map(_.map(_.userId))
+              _ <- winner.so(uid => tournamentRepo.setWinnerId(tour.id, uid))
             yield
               cached.tourCache.clear(tour.id)
               callbacks.clearJsonViewCache(tour)
@@ -324,6 +330,7 @@ final class TournamentApi(
         .find(tour.id, me)
         .flatMap: prevPlayer =>
           if me.marks.arenaBan then fuccess(JoinResult.ArenaBanned)
+          else if tour.knockout && tour.isStarted && prevPlayer.isEmpty then fuccess(JoinResult.Closed)
           else if me.marks.prizeban && tour.hasPrize then fuccess(JoinResult.PrizeBanned)
           else if prevPlayer.isEmpty && !initialJoin.hit(
               me.userId,
@@ -424,6 +431,7 @@ final class TournamentApi(
       else if tour.isStarted then
         for
           _ <- playerRepo.withdraw(tour.id, userId)
+          _ <- if tour.knockout then knockoutApi.forfeit(tour, userId) else funit
           pausable <-
             if isPause
             then cached.ranking(tour).map(_.ranking.get(userId).exists(_ < 7))
@@ -466,6 +474,40 @@ final class TournamentApi(
         }
 
   private[tournament] def finishGame(game: Game): Funit =
+    knockoutApi
+      .onGameFinished(game)
+      .flatMap: isKnockout =>
+        finishTournamentGame(game).flatMap(_ => if isKnockout then finishKnockoutIfComplete(game) else funit)
+
+  /** A knockout tournament plays until the bracket is over; the clock only stops a stuck bracket. */
+  private[tournament] def continueKnockout(tour: Tournament): Funit =
+    knockoutApi
+      .refresh(tour)
+      .flatMap(_ => knockoutApi.isComplete(tour))
+      .flatMap: complete =>
+        if complete then finish(tour)
+        else if tour.secondsToFinish.isZero then
+          knockoutApi
+            .hasOngoingGames(tour.id)
+            .flatMap:
+              case true => funit
+              case false => finish(tour)
+        else funit
+
+  /** A knockout tournament ends as soon as the bracket has no more games to play. */
+  private def finishKnockoutIfComplete(game: Game): Funit =
+    game.tournamentId.so: tourId =>
+      tournamentRepo
+        .byId(tourId)
+        .flatMap:
+          case Some(tour) if tour.knockout && tour.isStarted =>
+            knockoutApi
+              .isComplete(tour)
+              .flatMap: complete =>
+                if complete then finish(tour) else funit
+          case _ => funit
+
+  private def finishTournamentGame(game: Game): Funit =
     game.tournamentId.so: tourId =>
       pairingRepo
         .finishAndGet(game)
@@ -525,7 +567,12 @@ final class TournamentApi(
     tournamentRepo
       .withdrawableIds(userId, reason = "pausePlaybanned")
       .flatMap:
-        _.sequentiallyVoid(playerRepo.withdraw(_, userId))
+        _.sequentiallyVoid: tourId =>
+          for
+            _ <- playerRepo.withdraw(tourId, userId)
+            tour <- tournamentRepo.byId(tourId)
+            _ <- tour.filter(_.knockout).so(t => knockoutApi.forfeit(t, userId))
+          yield ()
 
   def isForBots(tourId: TourId): Fu[Boolean] =
     for tour <- cached.tourCache.byId(tourId)
@@ -537,9 +584,11 @@ final class TournamentApi(
       .flatMap:
         _.sequentiallyVoid: tourId =>
           Parallel(tourId, "kickFromTeam")(tournamentRepo.byId): tour =>
-            for _ <-
+            for
+              _ <-
                 if tour.isCreated then playerRepo.remove(tour.id, userId)
                 else playerRepo.withdraw(tour.id, userId)
+              _ <- if tour.knockout then knockoutApi.forfeit(tour, userId) else funit
             yield
               updateNbPlayers(tourId)
               duelStore.kick(tour, userId)
@@ -552,6 +601,7 @@ final class TournamentApi(
       else
         for
           _ <- playerRepo.remove(tourId, userId)
+          _ <- if tour.knockout then knockoutApi.forfeit(tour, userId) else funit
           _ <- tour.isStarted.so:
             for
               pairing <- pairingRepo.findPlaying(tour.id, userId)

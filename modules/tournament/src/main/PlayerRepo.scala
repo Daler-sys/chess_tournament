@@ -219,6 +219,9 @@ final class PlayerRepo(private[tournament] val coll: Coll)(using Executor):
   def withdraw(tourId: TourId, userId: UserId) =
     coll.update.one(selectTourUser(tourId, userId), set("w" -> true)).void
 
+  private[tournament] def activePlayers(tourId: TourId): Fu[List[Player]] =
+    coll.list[Player](selectTour(tourId)).dmap(_.filter(_.active))
+
   private[tournament] def withPoints(tourId: TourId): Fu[List[Player]] =
     coll.list[Player](selectTour(tourId) ++ bdoc("m".gt(0)))
 

@@ -851,6 +851,7 @@ export default class RoundController implements MoveRootCtrl {
 
   canOfferDraw = (): boolean =>
     !this.preventDrawOffer &&
+    !this.data.game.noDraw &&
     game.drawable(this.data) &&
     (this.data.player.lastDrawOfferAtPly || -99) < this.lastPly() - 20;
 
