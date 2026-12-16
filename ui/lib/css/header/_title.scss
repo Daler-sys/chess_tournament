@@ -37,7 +37,7 @@
     width: 34px;
     height: 34px;
     object-fit: contain;
-    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.35));
+    filter: drop-shadow(0 2px 8px rgb(0 0 0 / 0.35));
 
     @media (min-height: at-least($tall)) {
       width: 42px;
@@ -48,7 +48,10 @@
   @media (max-width: at-most($xx-small)) {
     padding-inline: 0.5rem;
     gap: 0;
-    .site-name { display: none; }
+
+    .site-name {
+      display: none;
+    }
   }
 
   .site-name {
