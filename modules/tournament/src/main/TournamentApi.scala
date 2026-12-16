@@ -76,6 +76,7 @@ final class TournamentApi(
       _ <- (andJoin && !me.isBot && !me.lame).so:
         val req = TournamentForm.TournamentJoin(setup.teamBattleByTeam, tour.password)
         join(tour.id, req, asLeader = false)(using _ => fuccess(leaderTeams.map(_.id)))
+      _ <- autoJoinBots(tour)
     yield tour
 
   private[tournament] def createTour(tour: Tournament)(using MyId) =
@@ -395,6 +396,33 @@ final class TournamentApi(
       yield
         updateNbPlayers(tour.id)
         socket.reload(tour.id)
+
+  private def autoJoinBots(tour: Tournament)(using me: Me): Funit =
+    val shouldJoin =
+      tour.isEnterable &&
+        !tour.isPrivate &&
+        tour.teamBattle.isEmpty &&
+        tour.conditions.list.isEmpty
+    if !shouldJoin then funit
+    else
+      val maxBots = 5
+      val botIds = (1 to 9).toList.map(i => UserId(s"bot$i"))
+      Parallel(tour.id, "autoJoinBots")(cached.tourCache.enterable): tour =>
+        for
+          existing <- playerRepo.activePlayers(tour.id).dmap(_.view.map(_.userId).toSet)
+          users <- userApi.enabledByIds(botIds.filterNot(id => id.is(me) || existing.contains(id)))
+          bots = users.filter(_.isBot).take(maxBots)
+          _ <- bots.sequentiallyVoid: user =>
+            playerRepo.find(tour.id, user.id).flatMap { prev =>
+              userApi.withPerf(user, tour.perfType).flatMap { u =>
+                playerRepo.join(tour.id, u, none, prev)
+              }
+            }
+        yield
+          if bots.nonEmpty then
+            updateNbPlayers(tour.id)
+            publish()
+            socket.reload(tour.id)
 
   def pageOf(tour: Tournament, userId: UserId): Fu[Option[Int]] =
     cached
