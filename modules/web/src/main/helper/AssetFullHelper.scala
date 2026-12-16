@@ -47,8 +47,10 @@ trait AssetFullHelper:
 
   def basicCsp(using ctx: Context): ContentSecurityPolicy =
     val secure = ctx.req.secure
-    // ws csp also allows wss
-    val sockets = webSocketConfig.csps.get().value.map(x => s"ws://$x")
+    // Allow the WebSocket on whatever host the page was opened on, plus the
+    // configured domains (for native apps and alternative hostnames).
+    val hosts = (ctx.req.host :: webSocketConfig.csps.get().value).map(_.trim).filter(_.nonEmpty).distinct
+    val sockets = hosts.flatMap(x => List(s"ws://$x", s"wss://$x"))
     val localDev = secure.not.so(List("http://127.0.0.1:3000", "http://localhost:8666"))
     lila.web.ContentSecurityPolicy.page:
       sockets ::: analyseEndpoints.explorer :: analyseEndpoints.tablebase :: localDev

@@ -17,17 +17,11 @@ final private class TournamentScheduler(tournamentRepo: TournamentRepo)(using
     Translator
 ):
 
+  // Taktikon does not run the official Lichess tournament programme
+  // (hourly/daily/weekly/shield arenas). Keep the scheduler as a no-op
+  // so the fork never re-creates those leftover tournaments.
   LilaScheduler("TournamentScheduler", _.Every(5.minutes), _.AtMost(1.minute), _.Delay(1.minute)):
-    given play.api.i18n.Lang = lila.core.i18n.defaultLang
-    tournamentRepo.scheduledUnfinished.flatMap: dbScheds =>
-      try
-        val newPlans = TournamentScheduler.allWithConflicts()
-        val tourneysToAdd = PlanBuilder.getNewTourneys(dbScheds, newPlans)
-        tournamentRepo.insert(tourneysToAdd).logFailure(logger)
-      catch
-        case e: Exception =>
-          logger.error(s"failed to schedule all: ${e.getMessage}")
-          funit
+    funit
 
 private object TournamentScheduler:
 

@@ -36,7 +36,19 @@ final class YandexAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheAp
 
   def start = Open:
     Firewall:
-      if !YandexAuth.enabled then fuccess(Unauthorized("Yandex ID login is not configured"))
+      if !YandexAuth.enabled then fuccess(Ok("""
+        <html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'><title>Настройка Яндекс ID</title>
+        <style>body{font-family:system-ui,sans-serif;background:#1a1a18;color:#eee;max-width:760px;margin:40px auto;padding:0 16px;line-height:1.5} a{color:#f0c96b} code{background:#2a2a26;padding:2px 6px;border-radius:6px} .box{background:#242422;border:1px solid #444;border-radius:14px;padding:20px}</style></head>
+        <body><div class='box'><h1>Вход через Яндекс ID пока не настроен</h1>
+        <p>Кнопка уже на месте. Чтобы она заработала, нужно создать OAuth-приложение и добавить ключи.</p>
+        <ol>
+          <li>Открой <a href='https://oauth.yandex.ru/client/new' target='_blank'>https://oauth.yandex.ru/client/new</a> и создай приложение (Веб-сервисы).</li>
+          <li>Callback URI: <code>${env.net.baseUrl.value.stripSuffix("/")}/auth/yandex/callback</code></li>
+          <li>Добавь в <code>.env</code> (папка lila-docker) и перезапусти lila:
+            <br><code>YANDEX_CLIENT_ID=...</code><br><code>YANDEX_CLIENT_SECRET=...</code></li>
+        </ol>
+        <p>После этого кнопка заработает автоматически. <a href='/login'>← Назад ко входу</a></p></div></body></html>
+      """).as("text/html; charset=utf-8"))
       else
         val state = randomUrlSafe(32)
         val verifier = randomUrlSafe(64)

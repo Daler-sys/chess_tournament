@@ -109,8 +109,10 @@ final class Env(
   LilaScheduler("Swiss.checkOngoingGames", _.Every(10.seconds), _.AtMost(15.seconds), _.Delay(20.seconds)):
     api.checkOngoingGames.logFailure(logger)
 
+  // Official Lichess swiss tournaments are not generated for Taktikon.
+  // Keep the scheduler as a no-op instead of re-creating the seeded events.
   LilaScheduler("Swiss.generate", _.Every(3.hours), _.AtMost(15.seconds), _.Delay(15.minutes)):
-    officialSchedule.generate.logFailure(logger)
+    funit
 
   private val payoutsDmUrl = "/swiss/(\\w{8})".r.unanchored
 

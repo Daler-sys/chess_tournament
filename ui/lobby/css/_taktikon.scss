@@ -1,0 +1,190 @@
+// Taktikon lobby: a compact, branded hub instead of the stock Lichess lobby.
+.lobby.tk-home {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+
+  .lobby__app {
+    display: none;
+  }
+
+  // The server-rendered table is taken over by the lobby JS. Flatten its
+  // wrappers so the two buttons become grid items of .tk-actions.
+  .lobby__table,
+  .lobby__table .lobby__start {
+    display: contents;
+  }
+
+  .lobby__table .lobby__start__button {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-height: 96px;
+    height: auto;
+    margin: 0;
+    padding: 1.2rem 1.4rem;
+    border: 1px solid var(--c-border);
+    border-radius: 16px;
+    background: linear-gradient(135deg, var(--c-bg-box), var(--c-bg));
+    color: var(--c-font);
+    font-size: 1.05rem;
+    text-align: left;
+    text-transform: none;
+
+    &::before {
+      flex: 0 0 auto;
+      font-size: 2.2rem;
+      color: var(--c-primary);
+    }
+
+    &:hover:not(.disabled) {
+      color: var(--c-font-clearer) !important;
+      border-color: var(--c-primary);
+      box-shadow: 0 8px 30px rgb(0 0 0 / 0.35);
+      transform: translateY(-2px);
+    }
+  }
+}
+
+.tk-hero {
+  padding: 0.5rem 0 0.25rem;
+  text-align: center;
+}
+
+.tk-hero__logo {
+  width: clamp(72px, 12vw, 120px);
+  height: auto;
+  margin: 0 auto 0.75rem;
+  display: block;
+  filter: drop-shadow(0 8px 24px rgba(0,0,0,.35));
+}
+
+.tk-hero__title {
+  margin: 0;
+  color: var(--c-font-clearer);
+  font-size: clamp(2.4rem, 6vw, 4.4rem);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.tk-hero__subtitle {
+  margin: 0.8rem auto 0;
+  max-width: 34rem;
+  color: var(--c-font-dim);
+  font-size: 1.05rem;
+}
+
+.tk-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+
+  @media (max-width: 700px) {
+    grid-template-columns: 1fr;
+  }
+
+  &--hidden {
+    display: none;
+  }
+}
+
+.tk-action {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 96px;
+  padding: 1.2rem 1.4rem;
+  border: 1px solid var(--c-border);
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--c-bg-box), var(--c-bg));
+  color: var(--c-font);
+  text-decoration: none;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+
+  &:hover {
+    color: var(--c-font-clearer);
+    border-color: var(--c-primary);
+    box-shadow: 0 8px 30px rgb(0 0 0 / 0.35);
+    transform: translateY(-2px);
+  }
+}
+
+.tk-action__icon {
+  flex: 0 0 auto;
+  color: var(--c-primary);
+  font-size: 2.2rem;
+}
+
+.tk-action__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+
+  strong {
+    font-size: 1.1rem;
+  }
+
+  small {
+    color: var(--c-font-dim);
+    font-size: 0.85rem;
+  }
+}
+
+.tk-puzzle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid var(--c-border);
+  border-radius: 16px;
+  background: var(--c-bg-box);
+
+  .mini-board {
+    width: min(240px, 60vw);
+    height: auto;
+    aspect-ratio: 1;
+  }
+
+  .text {
+    margin: 0;
+    color: var(--c-font-dim);
+    text-align: center;
+  }
+
+  &:hover .mini-board {
+    box-shadow: 0 0 0 2px var(--c-primary);
+  }
+}
+
+.tk-puzzle__title {
+  margin: 0;
+  color: var(--c-font-dim);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tk-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.25rem;
+  color: var(--c-font-dim);
+  font-size: 0.85rem;
+
+  a {
+    color: inherit;
+
+    &:hover {
+      color: var(--c-primary);
+    }
+  }
+}

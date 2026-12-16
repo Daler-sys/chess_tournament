@@ -5,7 +5,7 @@ import { url as assetUrl, jsModule } from './asset';
 
 export default async function () {
   if (!('serviceWorker' in navigator && 'Notification' in window && 'PushManager' in window)) return;
-  const workerUrl = new URL(assetUrl(jsModule('serviceWorker')));
+  const workerUrl = new URL(assetUrl(jsModule('serviceWorker')), location.origin);
 
   let newSub: PushSubscription | undefined = undefined;
   try {

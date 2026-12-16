@@ -73,7 +73,7 @@ class BigFileStorage {
 }
 
 function opfsName(assetUrl: string): string {
-  return new URL(assetUrl).pathname.replaceAll('/', '_');
+  return new URL(assetUrl, location.origin).pathname.replaceAll('/', '_');
 }
 
 async function directoryHandleIfAvailable(): Promise<FileSystemDirectoryHandle | undefined> {

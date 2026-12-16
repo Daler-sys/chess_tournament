@@ -86,7 +86,7 @@ final class SimulHome(helpers: Helpers, ui: SimulUi):
               if ctx.isAuth then
                 a(href := routes.Simul.form, cls := "action button text")(trans.site.hostANewSimul())
               else
-                a(href := routes.Auth.signup, cls := "action button text")(
+                a(href := routes.Auth.login.url, cls := "action button text")(
                   trans.site.signUpToHostOrJoinASimul()
                 )
             )

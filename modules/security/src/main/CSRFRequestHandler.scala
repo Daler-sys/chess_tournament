@@ -40,9 +40,9 @@ final class CSRFRequestHandler(net: NetConfig):
            */
           monitor("missingOrigin", req)
           false
-        case Some(o) if isSubdomain(o) =>
-          /* The origin header is set to the lichess domain, or a subdomain of it.
-           * Since the request comes from Lichess, we accept it.
+        case Some(o) if isSubdomain(o) || isSameHost(o, req.host) =>
+          /* The origin header is set to the site domain, a subdomain of it,
+           * or the host the request was made on (localhost, tunnel, etc.).
            */
           true
         case Some(_) =>
@@ -65,3 +65,19 @@ final class CSRFRequestHandler(net: NetConfig):
   // domain = "lichess.org"
   private def isSubdomain(origin: Origin) =
     origin.value.endsWith(subDomain) || origin.value.endsWith(topDomain)
+
+  // Accept the exact host that served the page (localhost:8080, the tunnel
+  // domain, an IP, ...), including an explicit port.
+  private def isSameHost(origin: Origin, host: String) =
+    try
+      val uri = java.net.URI.create(origin.value)
+      val originHost = Option(uri.getHost).getOrElse("")
+      val originPort = uri.getPort
+      val (reqHost, reqPort) =
+        val idx = host.lastIndexOf(':')
+        if idx > 0 && !host.endsWith("]") then
+          (host.take(idx), host.drop(idx + 1).toIntOption.getOrElse(-1))
+        else (host, -1)
+      originHost.equalsIgnoreCase(reqHost) &&
+      (originPort == reqPort || originPort == -1 || reqPort == -1)
+    catch case _: Exception => false

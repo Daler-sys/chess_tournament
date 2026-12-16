@@ -24,5 +24,5 @@ object CtrlUtils:
           case _ =>
             HTTPRequest.actionName(req) match
               case "Recap.home" => routes.Auth.login.url
-              case _ => routes.Auth.signup.url
+              case _ => routes.Auth.login.url
     addQueryParam(url, "referrer", req.path)

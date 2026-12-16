@@ -1,0 +1,70 @@
+// Global Taktikon skin: gold/teal accents, softer cards and a distinct header.
+// Keeps the existing light/dark themes readable while moving away from the
+// stock Lichess blue look.
+
+:root {
+  --c-primary: #1e90ff;
+  --c-primary-clear: #9ad7ff;
+  --c-link: #1e90ff;
+  --c-brag: #1e90ff;
+  --c-brag-hover: #7cc4ff;
+  --c-accent: #1e90ff;
+  --c-secondary: #0e7490;
+}
+
+body.light {
+  --c-primary: #0e7490;
+  --c-primary-clear: #5ec8ff;
+  --c-link: #0e7490;
+  --c-brag: #0e7490;
+  --c-accent: #1e90ff;
+  --c-secondary: #0e7490;
+}
+
+#top {
+  border-bottom: 1px solid color-mix(in oklab, var(--c-primary) 30%, transparent);
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--c-bg-page) 92%, black),
+    color-mix(in oklab, var(--c-bg) 88%, var(--c-primary))
+  );
+}
+
+.site-title .site-name {
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.button {
+  border-radius: 10px;
+}
+
+.button-metal {
+  border-radius: 12px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--c-bg-low) 80%, var(--c-primary)),
+    var(--c-bg-mid)
+  );
+}
+
+.box,
+.lobby__box,
+.game-setup-dialog,
+.dialog {
+  border-radius: 14px;
+}
+
+.site-buttons .button {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+a {
+  text-underline-offset: 0.15em;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--c-primary) 35%, transparent);
+}

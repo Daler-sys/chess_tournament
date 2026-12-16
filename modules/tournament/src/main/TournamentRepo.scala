@@ -65,7 +65,9 @@ final class TournamentRepo(val coll: Coll, playerCollName: CollName)(using Execu
 
   private[tournament] def notableFinished(limit: Int): Fu[List[Tournament]] =
     coll
-      .find(finishedSelect ++ scheduledSelect)
+      // show every finished tournament, not only the recurring scheduled ones,
+      // so user-created arenas and knockouts appear in the home list too
+      .find(finishedSelect)
       .sort(sort.desc("startsAt"))
       .cursor[Tournament]()
       .list(limit)

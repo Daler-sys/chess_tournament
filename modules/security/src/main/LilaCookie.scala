@@ -10,8 +10,6 @@ import lila.core.security.LilaCookie
 
 final class LilaCookie(baker: SessionCookieBaker, config: NetConfig) extends lila.core.security.LilaCookie:
 
-  private val cookieDomain = config.domain.value.split(":").head
-
   def makeSessionId(using Req): Cookie = session(LilaCookie.sessionId, generateSessionId().value)
 
   def generateSessionId(): SessionId = SessionId(SecureRandom.nextString(22))
@@ -48,7 +46,8 @@ final class LilaCookie(baker: SessionCookieBaker, config: NetConfig) extends lil
       value,
       maxAge = if maxAge.has(0) then none else maxAge.orElse(baker.maxAge).orElse(86400.some),
       path = "/",
-      domain = cookieDomain.some,
+      // Host-only cookie: works on localhost and on the public tunnel at once.
+      domain = None,
       secure = config.baseUrl.value.startsWith("https:"),
       httpOnly = httpOnly | baker.httpOnly,
       sameSite = Cookie.SameSite.Lax.some

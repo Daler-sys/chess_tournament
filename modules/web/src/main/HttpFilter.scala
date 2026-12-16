@@ -103,8 +103,14 @@ final class HttpFilter(
     res.dmap:
       _.withHeaders(assetsHeaders*)
 
+  private def isLocalHost(host: String) =
+    host == "localhost" || host.startsWith("localhost:") ||
+      host == "127.0.0.1" || host.startsWith("127.0.0.1:") ||
+      host == "[::1]" || host.startsWith("[::1]:")
+
   private def redirectWrongDomain(req: Req): Option[Result] = {
     req.host != net.domain.value &&
+    !isLocalHost(req.host) &&
     HTTPRequest.isRedirectable(using req) &&
     !isProgrammatic(req) &&
     // asset request, don't redirect

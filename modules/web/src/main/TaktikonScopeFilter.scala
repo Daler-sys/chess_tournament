@@ -18,7 +18,6 @@ private object TaktikonScopeFilter:
 
   private val hiddenSections = Set(
     "forum",
-    "team",
     "class",
     "coach",
     "streamer",

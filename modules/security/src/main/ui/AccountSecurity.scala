@@ -156,7 +156,7 @@ final class AccountSecurity(helpers: Helpers)(
                 frag(
                   p(trans.site.usernameNotFound(strong(name))),
                   p(
-                    a(href := routes.Auth.signup)(
+                    a(href := routes.Auth.login.url)(
                       trans.site.usernameCanBeUsedForNewAccount()
                     )
                   )

@@ -598,6 +598,9 @@ POST  /auth/token/:token               controllers.Auth.loginWithTokenPost(token
 GET   /auth/yandex                     controllers.YandexAuth.start
 GET   /auth/yandex/callback            controllers.YandexAuth.callback
 POST  /auth/yandex/2fa                 controllers.YandexAuth.twoFactor
+GET   /auth/google                     controllers.GoogleAuth.start
+GET   /auth/google/callback            controllers.GoogleAuth.callback
+POST  /auth/google/2fa                 controllers.GoogleAuth.twoFactor
 GET   /auth/magic-link                 controllers.Auth.magicLink
 POST  /auth/magic-link/send            controllers.Auth.magicLinkApply
 GET   /auth/magic-link/sent            controllers.Auth.magicLinkSent

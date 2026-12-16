@@ -44,24 +44,23 @@ final class TournamentList(helpers: Helpers, ui: TournamentUi)(
               br,
               a(href := routes.Tournament.history(Freq.Unique.name))(trans.arena.history()),
               br,
-              a(href := routes.Tournament.help)(trans.site.tournamentFAQ()),
-              br,
-              a(href := routes.Cms.lonePage(lila.core.id.CmsPageKey("leagues-and-battles")))(
-                trans.arena.leaguesAndStreamerBattles()
-              )
+              a(href := routes.Tournament.help)(trans.site.tournamentFAQ())
             ),
-            h2(
-              a(href := routes.Tournament.leaderboard)(trans.site.leaderboard())
-            ),
-            ul(cls := "leaderboard")(
-              winners.top.map: w =>
-                li(
-                  userIdLink(w.userId.some),
-                  a(title := w.tourName, href := routes.Tournament.show(w.tourId))(
-                    ui.scheduledTournamentNameShortHtml(w.tourName)
-                  )
+            winners.top.nonEmpty.option:
+              frag(
+                h2(
+                  a(href := routes.Tournament.leaderboard)(trans.site.leaderboard())
+                ),
+                ul(cls := "leaderboard")(
+                  winners.top.map: w =>
+                    li(
+                      userIdLink(w.userId.some),
+                      a(title := w.tourName, href := routes.Tournament.show(w.tourId))(
+                        ui.scheduledTournamentNameShortHtml(w.tourName)
+                      )
+                    )
                 )
-            ),
+              ),
             h2(trans.site.lichessTournaments()),
             div(cls := "scheduled")(
               scheduled.map: tour =>

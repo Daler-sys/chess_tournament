@@ -122,10 +122,16 @@ object page:
           dataUser := ctx.userId,
           dataUsername := ctx.username,
           dataSoundSet := pref.currentSoundSet.toString,
+          // Connect the WebSocket to the host the page was actually opened on.
+          // The configured domain list is only a fallback for exotic setups.
           attr("data-socket-domains") := {
-            if ~pref.usingAltSocket then webSocketConfig.altDomains.get()
-            else webSocketConfig.mainDomains.get()
-          }.value.mkString(","),
+            val configured =
+              if ~pref.usingAltSocket then webSocketConfig.altDomains.get()
+              else webSocketConfig.mainDomains.get()
+            Option(ctx.req.host).map(_.trim).filter(_.nonEmpty) match
+              case Some(host) => host
+              case None       => configured.value.mkString(",")
+          },
           dataAssetUrl,
           dataAssetVersion := assetVersion,
           dataNonce := ctx.nonce,

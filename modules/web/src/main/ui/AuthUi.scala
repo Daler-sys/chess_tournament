@@ -37,7 +37,7 @@ final class AuthUi(helpers: Helpers):
       lila.web.ui.bits.logo
     )
 
-  def login(form: Form[?], isRememberMe: Boolean = true, yandexEnabled: Boolean = false)(using
+  def login(form: Form[?], isRememberMe: Boolean = true, yandexEnabled: Boolean = false, googleEnabled: Boolean = false)(using
       TurnstilePublicConfig,
       Option[ValidReferrer]
   )(using ctx: Context, custom: Option[AuthCustomUi]) =
@@ -51,73 +51,15 @@ final class AuthUi(helpers: Helpers):
         main(cls := "auth auth-login box box-pad")(
           logoOrConnection,
           authTabs("login"),
-          postForm(
-            cls := "form3",
-            action := addReferrer(routes.Auth.authenticate.url)
-          )(
-            div(cls := "one-factor")(
-              if blankedPasswordError then
-                div(cls := "auth-login__blanked")(
-                  p(trans.site.blankedPassword()),
-                  a(href := routes.Auth.passwordReset, cls := "button button-no-upper")(
-                    trans.site.passwordReset()
-                  )
-                )
-              else authGlobalError(form),
-              form3.group(form("username"), trans.site.usernameOrEmail()): f =>
-                div(cls := "text-wrapper")(
-                  form3.input(f)(autofocus, required, autocomplete := "username", testId("username")),
-                  clearFieldButton
-                ),
-              form3.passwordModified(form("password"), trans.site.password())(
-                autocomplete := "current-password",
-                testId("password")
-              ),
-              div(cls := "password-reset")(
-                a(href := routes.Auth.passwordReset)(trans.site.passwordReset())
-              ),
-              if custom.isEmpty then
-                div(cls := "login-remember form-check__container")(
-                  form3.nativeCheckbox(
-                    "login-remember-me",
-                    "remember",
-                    checked = isRememberMe
-                  ),
-                  label(cls := "form-label", `for` := "login-remember-me")(
-                    trans.site.rememberMe()
-                  )
-                )
-              else form3.hidden("remember", isRememberMe)
-            ),
-            div(cls := "two-factor none")(
-              form3.group(
-                form("token"),
-                trans.tfa.authenticationCode(),
-                help = Some(span(dataIcon := Icon.PhoneMobile)(trans.tfa.openTwoFactorApp()))
-              )(
-                form3.input(_)(
-                  attr("inputmode") := "numeric",
-                  autocomplete := "one-time-code",
-                  pattern := "[0-9]{6}"
-                )
-              ),
-              p(cls := "error none")("Invalid code.")
-            ),
-            turnstile.widget(hidden = true),
-            turnstile.submit(trans.site.signIn())(testId("login-submit"))
+          a(href := addReferrer(routes.YandexAuth.start.url), cls := "button button-empty yandex-id-login")(
+            "Войти через Яндекс ID"
           ),
-          div(cls := "or-separator")(span(trans.site.orSeparator())),
-          a(href := addReferrer(routes.Auth.magicLink.url), cls := "button button-empty magic-link")(
-            trans.site.logInByEmail()
-          ),
-          if yandexEnabled then
-            a(href := addReferrer(routes.YandexAuth.start.url), cls := "button button-empty yandex-id-login")(
-              "Войти через Яндекс ID"
-            )
-          else frag()
+          a(href := addReferrer(routes.GoogleAuth.start.url), cls := "button button-empty google-login")(
+            "Войти через Google"
+          )
         )
 
-  def signup(form: Form[?], simple: Boolean)(using
+  def signup(form: Form[?], simple: Boolean, yandexEnabled: Boolean = false, googleEnabled: Boolean = false)(using
       ctx: Context,
       custom: Option[AuthCustomUi]
   )(using TurnstilePublicConfig, Option[ValidReferrer]) =
@@ -136,67 +78,11 @@ final class AuthUi(helpers: Helpers):
         )(
           logoOrConnection,
           authTabs("signup"),
-          postForm(
-            id := "signup-form",
-            cls := "form3",
-            action := addReferrer(routes.Auth.signupPost.url)
-          )(
-            authGlobalError(form),
-            form3.group(
-              form("username"),
-              trans.site.username(),
-              help = simple.not.option(trans.site.signupUsernameHint())
-            ): f =>
-              frag(
-                div(cls := "text-wrapper")(
-                  form3.input(f)(autofocus, required, autocomplete := "username"),
-                  clearFieldButton
-                ),
-                p(cls := "error username-exists none")(trans.site.usernameAlreadyUsed())
-              ),
-            form3.group(form("password"), trans.site.password()): f =>
-              frag(
-                div(cls := "password-wrapper")(
-                  form3.input(f, typ = "password")(required)(autocomplete := "new-password"),
-                  form3.passwordRevealButton
-                ),
-                simple.option:
-                  div(cls := "password-generator")(button("Generate a random password"))
-                ,
-                form3.passwordComplexityMeter(trans.site.newPasswordStrength())(
-                  cls := f.value.orZero.isEmpty.option("none")
-                )
-              ),
-            form3.group(
-              form("email"),
-              trans.site.email(),
-              help = simple.not.option(trans.site.signupEmailPromise())
-            ): f =>
-              div(cls := "text-wrapper")(
-                form3.input(f, typ = "email")(required, autocomplete := "email"),
-                clearFieldButton
-              ),
-            input(id := "signup-fp-input", name := "fp", tpe := "hidden"),
-            simple.not.option:
-              div(cls := "form-group text", dataIcon := Icon.InfoCircle)(
-                trans.site.computersAreNotAllowedToPlay(),
-                br,
-                small(
-                  tosLink,
-                  br,
-                  trans.site.readAboutOur(
-                    a(href := routes.Cms.menuPage(lila.core.id.CmsPageKey("privacy")))(
-                      trans.site.privacyPolicy()
-                    )
-                  ),
-                  br
-                )
-              )
-            ,
-            agreement(form("agreement"), form.errors.exists(_.key.startsWith("agreement."))),
-            simple.not.option(turnstile.widget(hidden = true)),
-            turnstile.submit(trans.site.signUp()),
-            simple.option(small(cls := "form-help")(tosLink))
+          a(href := addReferrer(routes.YandexAuth.start.url), cls := "button button-empty yandex-id-login")(
+            "Войти через Яндекс ID"
+          ),
+          a(href := addReferrer(routes.GoogleAuth.start.url), cls := "button button-empty google-login")(
+            "Войти через Google"
           )
         )
 
@@ -404,12 +290,11 @@ final class AuthUi(helpers: Helpers):
       )
 
   private def authTabs(active: String)(using Context, Translate, Option[ValidReferrer]) =
+    // only the login tab remains: registration by email is disabled,
+    // access is via Yandex/Google only
     div(cls := "auth-tabs")(
       a(href := addReferrer(langHref(routes.Auth.login)), cls := (active == "login").option("active"))(
         trans.site.signIn()
-      ),
-      a(href := addReferrer(langHref(routes.Auth.signup)), cls := (active == "signup").option("active"))(
-        trans.site.signUp()
       )
     )
 

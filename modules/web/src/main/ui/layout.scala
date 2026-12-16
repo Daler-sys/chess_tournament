@@ -138,8 +138,7 @@ final class layout(helpers: Helpers, assetHelper: lila.web.ui.AssetFullHelper)(
           testId("login")
         )(
           trans.site.signIn()
-        ),
-        a(href := routes.Auth.signup, cls := "button signup")(trans.site.signUp())
+        )
       ),
       div(cls := "dasher")(
         button(cls := "toggle anon link", title := prefs, aria.label := prefs, dataIcon := Icon.Gear),
@@ -203,7 +202,9 @@ final class layout(helpers: Helpers, assetHelper: lila.web.ui.AssetFullHelper)(
   val dataPieceSet = attr("data-piece-set")
   val dataBoard3d = attr("data-board3d")
   val dataPieceSet3d = attr("data-piece-set3d")
-  val dataAssetUrl = attr("data-asset-url") := netConfig.baseUrl
+  // Always use same-origin asset URLs so the site works on localhost and on the
+  // public tunnel without rebuilding or rewriting the HTML.
+  val dataAssetUrl = attr("data-asset-url") := ""
   val dataAssetVersion = attr("data-asset-version")
 
   val spinnerMask = raw:

@@ -70,7 +70,7 @@ final class PracticeUi(helpers: Helpers)(
                     title := trl.youWillLoseAllYourProgress.txt()
                   )(trl.resetMyProgress.txt())
                 )
-              else a(href := routes.Auth.signup)(trp.signUpToSaveYourProgress())
+              else a(href := routes.Auth.login.url)(trp.signUpToSaveYourProgress())
             )
           ),
           div(cls := "page-menu__content practice-app")(
