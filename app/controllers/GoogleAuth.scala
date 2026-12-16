@@ -34,7 +34,8 @@ final class GoogleAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheAp
 
   def start = Open:
     Firewall:
-      if !GoogleAuth.enabled then fuccess(Ok("""
+      if !GoogleAuth.enabled then
+        fuccess(Ok("""
         <html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'><title>Настройка Google</title>
         <style>body{font-family:system-ui,sans-serif;background:#1a1a18;color:#eee;max-width:760px;margin:40px auto;padding:0 16px;line-height:1.5} a{color:#f0c96b} code{background:#2a2a26;padding:2px 6px;border-radius:6px} .box{background:#242422;border:1px solid #444;border-radius:14px;padding:20px}</style></head>
         <body><div class='box'><h1>Вход через Google пока не настроен</h1>
@@ -91,14 +92,16 @@ final class GoogleAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheAp
       userId match
         case None => fuccess(Unauthorized("Invalid or expired two-factor check; try logging in again"))
         case Some(id) =>
-          env.user.repo.byId(id).flatMap:
-            case None => fuccess(Unauthorized("This account is closed."))
-            case Some(user) if user.enabled.no => fuccess(Unauthorized("This account is closed."))
-            case Some(user) =>
-              user.totpSecret match
-                case None => completeLogin(user)
-                case Some(secret) if secret.verify(TotpToken(token)) => completeLogin(user)
-                case Some(_) => fuccess(Unauthorized("Invalid two-factor code; try logging in again"))
+          env.user.repo
+            .byId(id)
+            .flatMap:
+              case None => fuccess(Unauthorized("This account is closed."))
+              case Some(user) if user.enabled.no => fuccess(Unauthorized("This account is closed."))
+              case Some(user) =>
+                user.totpSecret match
+                  case None => completeLogin(user)
+                  case Some(secret) if secret.verify(TotpToken(token)) => completeLogin(user)
+                  case Some(_) => fuccess(Unauthorized("Invalid two-factor code; try logging in again"))
 
   private def completeWithProfile(profile: GoogleProfile)(using Context): Fu[Result] =
     providerUser(profile.id).flatMap:
@@ -106,35 +109,45 @@ final class GoogleAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheAp
       case None =>
         profile.email match
           case Some(email) =>
-            env.user.repo.byEmail(email.normalize).flatMap:
-              case Some(user) => linkProvider(profile.id, user.id) >> login(user)
-              case None => createProviderUser(profile, email).flatMap(login)
+            env.user.repo
+              .byEmail(email.normalize)
+              .flatMap:
+                case Some(user) => linkProvider(profile.id, user.id) >> login(user)
+                case None => createProviderUser(profile, email).flatMap(login)
           case None =>
             fuccess(Unauthorized("Google account must share an email address to create your account"))
 
   private def providerUser(googleId: String): Fu[Option[User]] =
-    providerColl.one[Bdoc](bdoc("_id" -> s"google:$googleId")).flatMap:
-      case None => fuccess(None)
-      case Some(doc) => doc.getAsOpt[UserId]("userId").fold(fuccess(None))(env.user.repo.byId(_))
+    providerColl
+      .one[Bdoc](bdoc("_id" -> s"google:$googleId"))
+      .flatMap:
+        case None => fuccess(None)
+        case Some(doc) => doc.getAsOpt[UserId]("userId").fold(fuccess(None))(env.user.repo.byId(_))
 
   private def createProviderUser(profile: GoogleProfile, email: EmailAddress, attempt: Int = 0): Fu[User] =
-    val username = UserName(GoogleAuth.candidateUsername(profile.name.orElse(profile.email.map(_.value)), attempt))
-    env.user.repo.existsPri(username).flatMap:
-      if _ then
-        if attempt < 50 then createProviderUser(profile, email, attempt + 1)
-        else fufail(s"Could not allocate username for Google id ${profile.id}")
-      else
-        val password = ClearPassword(randomUrlSafe(32))
-        val passwordHash = env.security.authenticator.passEnc(password)
-        env.user.repo
-          .create(username, passwordHash, email, blind = false, mustConfirmEmail = false)
-          .flatMap:
-            case Some(user) => linkProvider(profile.id, user.id).inject(user)
-            case None if attempt < 50 => createProviderUser(profile, email, attempt + 1)
-            case None => fufail(s"Could not create user for Google id ${profile.id}")
+    val username = UserName(
+      GoogleAuth.candidateUsername(profile.name.orElse(profile.email.map(_.value)), attempt)
+    )
+    env.user.repo
+      .existsPri(username)
+      .flatMap:
+        if _ then
+          if attempt < 50 then createProviderUser(profile, email, attempt + 1)
+          else fufail(s"Could not allocate username for Google id ${profile.id}")
+        else
+          val password = ClearPassword(randomUrlSafe(32))
+          val passwordHash = env.security.authenticator.passEnc(password)
+          env.user.repo
+            .create(username, passwordHash, email, blind = false, mustConfirmEmail = false)
+            .flatMap:
+              case Some(user) => linkProvider(profile.id, user.id).inject(user)
+              case None if attempt < 50 => createProviderUser(profile, email, attempt + 1)
+              case None => fufail(s"Could not create user for Google id ${profile.id}")
 
   private def linkProvider(googleId: String, userId: UserId): Funit =
-    providerColl.insert.one(bdoc("_id" -> s"google:$googleId", "userId" -> userId, "createdAt" -> nowInstant)).void
+    providerColl.insert
+      .one(bdoc("_id" -> s"google:$googleId", "userId" -> userId, "createdAt" -> nowInstant))
+      .void
 
   private def login(user: User)(using Context): Fu[Result] =
     if user.enabled.no then fuccess(Unauthorized("This account is closed."))
@@ -210,7 +223,8 @@ final class GoogleAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheAp
     Base64.getUrlEncoder.withoutPadding.encodeToString(data)
 
   private def clientId: Option[String] = sys.env.get("GOOGLE_CLIENT_ID").map(_.trim).filter(_.nonEmpty)
-  private def clientSecret: Option[String] = sys.env.get("GOOGLE_CLIENT_SECRET").map(_.trim).filter(_.nonEmpty)
+  private def clientSecret: Option[String] =
+    sys.env.get("GOOGLE_CLIENT_SECRET").map(_.trim).filter(_.nonEmpty)
 
   private val AuthorizeUrl = "https://accounts.google.com/o/oauth2/v2/auth"
   private val TokenUrl = "https://oauth2.googleapis.com/token"
@@ -229,7 +243,11 @@ object GoogleAuth:
     Base64.getUrlEncoder.withoutPadding.encodeToString(digest)
 
   def candidateUsername(seed: Option[String], attempt: Int): String =
-    val base = seed.getOrElse("google-user").toLowerCase.replaceAll("[^a-z0-9_-]+", "-").replaceAll("(^[-_]+|[-_]+$)", "")
+    val base = seed
+      .getOrElse("google-user")
+      .toLowerCase
+      .replaceAll("[^a-z0-9_-]+", "-")
+      .replaceAll("(^[-_]+|[-_]+$)", "")
     val stem = if base.isEmpty then "google-user" else base.take(20)
     if attempt == 0 then stem else s"$stem-$attempt".take(28)
 
@@ -238,9 +256,14 @@ object GoogleAuth:
     val verified = (js \ "email_verified").asOpt[Boolean].getOrElse(false)
     val email =
       if verified then
-        (js \ "email").asOpt[String].map(_.trim).filter(_.nonEmpty).flatMap(e => lila.common.EmailAddress.from(e))
+        (js \ "email")
+          .asOpt[String]
+          .map(_.trim)
+          .filter(_.nonEmpty)
+          .flatMap(e => lila.common.EmailAddress.from(e))
       else None
-    val name = (js \ "name").asOpt[String].orElse((js \ "given_name").asOpt[String]).map(_.trim).filter(_.nonEmpty)
+    val name =
+      (js \ "name").asOpt[String].orElse((js \ "given_name").asOpt[String]).map(_.trim).filter(_.nonEmpty)
     id.filter(_ => email.isDefined).map(GoogleProfile(_, email, name))
 
 case class GoogleProfile(id: String, email: Option[EmailAddress], name: Option[String])

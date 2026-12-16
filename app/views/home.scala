@@ -56,7 +56,8 @@ def home(homepage: Homepage)(using ctx: Context) =
           .orElse:
             playban.map(ban => lobby.playbanInfo(timeRemaining(ban.endsAt)))
           .getOrElse:
-            if ctx.blind then views.round.ui.blindLobby(blindGames) else frag(),
+            if ctx.blind then views.round.ui.blindLobby(blindGames) else frag()
+        ,
         // The lobby JS replaces the contents of .lobby__table, so it must exist
         // even when another panel (current game, playban) is shown.
         div(cls := List("tk-actions" -> true, "tk-actions--hidden" -> nope))(

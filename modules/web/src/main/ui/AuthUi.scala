@@ -37,7 +37,12 @@ final class AuthUi(helpers: Helpers):
       lila.web.ui.bits.logo
     )
 
-  def login(form: Form[?], isRememberMe: Boolean = true, yandexEnabled: Boolean = false, googleEnabled: Boolean = false)(using
+  def login(
+      form: Form[?],
+      isRememberMe: Boolean = true,
+      yandexEnabled: Boolean = false,
+      googleEnabled: Boolean = false
+  )(using
       TurnstilePublicConfig,
       Option[ValidReferrer]
   )(using ctx: Context, custom: Option[AuthCustomUi]) =
@@ -59,7 +64,8 @@ final class AuthUi(helpers: Helpers):
           )
         )
 
-  def signup(form: Form[?], simple: Boolean, yandexEnabled: Boolean = false, googleEnabled: Boolean = false)(using
+  def signup(form: Form[?], simple: Boolean, yandexEnabled: Boolean = false, googleEnabled: Boolean = false)(
+      using
       ctx: Context,
       custom: Option[AuthCustomUi]
   )(using TurnstilePublicConfig, Option[ValidReferrer]) =

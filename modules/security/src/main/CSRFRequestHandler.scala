@@ -75,8 +75,7 @@ final class CSRFRequestHandler(net: NetConfig):
       val originPort = uri.getPort
       val (reqHost, reqPort) =
         val idx = host.lastIndexOf(':')
-        if idx > 0 && !host.endsWith("]") then
-          (host.take(idx), host.drop(idx + 1).toIntOption.getOrElse(-1))
+        if idx > 0 && !host.endsWith("]") then (host.take(idx), host.drop(idx + 1).toIntOption.getOrElse(-1))
         else (host, -1)
       originHost.equalsIgnoreCase(reqHost) &&
       (originPort == reqPort || originPort == -1 || reqPort == -1)

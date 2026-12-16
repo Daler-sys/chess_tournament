@@ -36,7 +36,8 @@ final class YandexAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheAp
 
   def start = Open:
     Firewall:
-      if !YandexAuth.enabled then fuccess(Ok("""
+      if !YandexAuth.enabled then
+        fuccess(Ok("""
         <html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'><title>Настройка Яндекс ID</title>
         <style>body{font-family:system-ui,sans-serif;background:#1a1a18;color:#eee;max-width:760px;margin:40px auto;padding:0 16px;line-height:1.5} a{color:#f0c96b} code{background:#2a2a26;padding:2px 6px;border-radius:6px} .box{background:#242422;border:1px solid #444;border-radius:14px;padding:20px}</style></head>
         <body><div class='box'><h1>Вход через Яндекс ID пока не настроен</h1>

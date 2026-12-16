@@ -130,7 +130,7 @@ object page:
               else webSocketConfig.mainDomains.get()
             Option(ctx.req.host).map(_.trim).filter(_.nonEmpty) match
               case Some(host) => host
-              case None       => configured.value.mkString(",")
+              case None => configured.value.mkString(",")
           },
           dataAssetUrl,
           dataAssetVersion := assetVersion,
