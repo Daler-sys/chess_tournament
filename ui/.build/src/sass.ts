@@ -15,6 +15,7 @@ import { makeTask, addIncludes } from './task.ts';
 const importMap = new Map<string, Set<string>>();
 
 let sassPs: cps.ChildProcessWithoutNullStreams | undefined;
+let sassExtraArgs: string[] = [];
 
 export function stopSass(): void {
   sassPs?.removeAllListeners();
@@ -26,11 +27,24 @@ export function stopSass(): void {
 export async function sass(): Promise<string | undefined> {
   if (!env.begin('sass')) return undefined;
 
-  const sassBin =
-    process.env.SASS_PATH ??
-    binaryPath() ??
-    (await fs.promises.realpath(join(env.buildDir, 'node_modules', `.bin`, 'sasso')));
-  if (!(await readable(sassBin))) env.exit(`Sass executable not found '${pc.cyan(sassBin)}'`, 'sass');
+  // sasso ships no windows binary, and its wasm cli cannot resolve relative @imports,
+  // so on windows we run dart-sass from node_modules instead
+  const winSass = process.env.SASS_PATH ?? join(env.buildDir, 'node_modules', 'sass', 'sass.js');
+  const [sassBin, sassBinArgs] =
+    process.platform !== 'win32'
+      ? [
+          process.env.SASS_PATH ??
+            binaryPath() ??
+            (await fs.promises.realpath(join(env.buildDir, 'node_modules', `.bin`, 'sasso'))),
+          [],
+        ]
+      : [process.execPath, [winSass]];
+  if (!(await readable(process.platform === 'win32' ? winSass : sassBin)))
+    env.exit(
+      `Sass executable not found '${pc.cyan(process.platform === 'win32' ? winSass : sassBin)}'`,
+      'sass',
+    );
+  sassExtraArgs = sassBinArgs;
 
   await Promise.allSettled([
     fs.promises.mkdir(env.cssOutDir),
@@ -97,7 +111,13 @@ async function compile(sassBin: string, sources: string[], logAll = true): Promi
     sassPs?.removeAllListeners();
 
     const compileStarted = Date.now();
-    sassPs = cps.spawn(sassBin, SASS_ARGS.concat(sources.map((src: string) => `${src}:${absTempCss(src)}`)));
+    sassPs = cps.spawn(
+      sassBin,
+      sassExtraArgs.concat(
+        SASS_ARGS,
+        sources.map((src: string) => `${src}:${absTempCss(src)}`),
+      ),
+    );
 
     sassPs.stderr?.on('data', (buf: Buffer) => sassError(buf.toString('utf8')));
     sassPs.stdout?.on('data', (buf: Buffer) => sassError(buf.toString('utf8')));

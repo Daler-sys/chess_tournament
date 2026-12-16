@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { relative, join, resolve } from 'node:path';
+import { relative, join, resolve, dirname } from 'node:path';
 import pc from 'picocolors';
 
 import { isEquivalent } from './algo.ts';
@@ -38,7 +38,7 @@ export async function hash(): Promise<void> {
           const shouldLog = !isEquivalent(files, fullList);
           await Promise.all(
             files.map(async src => {
-              const name = relative(env.outDir, src);
+              const name = relative(env.outDir, src).replaceAll('\\', '/');
               const hash =
                 symlinkHashes[name] && !(await isLinkStale(hashedBasename(name, symlinkHashes[name])))
                   ? symlinkHashes[name]
@@ -49,7 +49,7 @@ export async function hash(): Promise<void> {
           );
           if (catalog && pkg?.root) {
             const replacements: Record<string, string> = {};
-            for (const src of fullList.map(f => relative(env.outDir, f))) {
+            for (const src of fullList.map(f => relative(env.outDir, f).replaceAll('\\', '/'))) {
               replacements[src] = `hashed/${hashedBasename(src, hashed[src].hash!)}`;
             }
             const { name, hash } = await replaceAllWithHashUrls(catalog, replacements);
@@ -75,7 +75,8 @@ export async function symlinkTargetHashes(newLinks?: string[]) {
         const absSymlink = join(env.hashOutDir, symlink);
         try {
           const [target, stale] = await Promise.all([fs.promises.readlink(absSymlink), isLinkStale(symlink)]);
-          if (!stale) targetHashes[relative(env.outDir, resolve(env.hashOutDir, target))] = hash;
+          if (!stale)
+            targetHashes[relative(env.outDir, resolve(env.hashOutDir, target)).replaceAll('\\', '/')] = hash;
         } catch {}
       }),
     ),
@@ -105,7 +106,7 @@ async function replaceAllWithHashUrls(name: string, files: Record<string, string
   );
   const hash = getHash(result);
   await fs.promises.writeFile(join(env.hashOutDir, hashedBasename(name, hash)), result);
-  return { name: relative(env.outDir, name), hash };
+  return { name: relative(env.outDir, name).replaceAll('\\', '/'), hash };
 }
 
 async function hashAndLink(name: string) {
@@ -113,7 +114,10 @@ async function hashAndLink(name: string) {
   const [content, { mtime }] = await Promise.all([fs.promises.readFile(src), fs.promises.stat(src)]);
   const hash = getHash(content);
   const link = join(env.hashOutDir, hashedBasename(name, hash));
-  await fs.promises.symlink(relative(env.outDir, name), link).catch(() => {});
+  await fs.promises.symlink(relative(env.outDir, name), link).catch(async () => {
+    await fs.promises.mkdir(dirname(link), { recursive: true });
+    await fs.promises.copyFile(src, link);
+  });
   await fs.promises.lutimes(link, mtime, mtime);
   return hash;
 }

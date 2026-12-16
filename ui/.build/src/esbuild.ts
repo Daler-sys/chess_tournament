@@ -69,9 +69,11 @@ export async function stopEsbuild(): Promise<void> {
 function inlineTask() {
   const js: Manifest = {};
   const inlineToModule: Record<string, string> = {};
+  // glob results and join() can disagree on the separator on windows, so normalise the keys
+  const norm = (path: string) => path.replaceAll('\\', '/');
   for (const [pkg, bundle] of env.tasks('bundle'))
     if (bundle.inline)
-      inlineToModule[join(pkg.root, bundle.inline)] = bundle.module
+      inlineToModule[norm(join(pkg.root, bundle.inline))] = bundle.module
         ? basename(bundle.module, '.ts')
         : basename(bundle.inline, '.inline.ts');
   return makeTask({
@@ -86,7 +88,8 @@ function inlineTask() {
     execute: (_, inlines) =>
       Promise.all(
         inlines.map(async inlineSrc => {
-          const moduleName = inlineToModule[inlineSrc];
+          const moduleName = inlineToModule[norm(inlineSrc)];
+          if (!moduleName) throw new Error(`no module for inline script '${inlineSrc}'`);
           try {
             const res = await es.transform(await fs.promises.readFile(inlineSrc), {
               minify: true,
