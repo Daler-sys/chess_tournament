@@ -78,7 +78,7 @@ const seriesScore = (match: KnockoutMatch): VNode | undefined =>
   match.bestOf > 1 && match.wins[0] + match.wins[1] > 0
     ? hl(
         'div.kb-score',
-        { attrs: { title: `Серия до ${match.bestOf / 2 + 1} побед` } },
+        { attrs: { title: `Серия до ${Math.ceil(match.bestOf / 2)} побед` } },
         `${match.wins[0]} : ${match.wins[1]}`,
       )
     : undefined;
@@ -186,6 +186,6 @@ export const knockoutSection = (ctrl: TournamentController): VNode | undefined =
   if (!data) return undefined;
   const { results, ...bracket } = knockoutFromServer(data);
   const bestOf = bracket.matches[0]?.bestOf ?? 1;
-  const title = bestOf > 1 ? `Сетка на выбывание · до ${bestOf / 2 + 1} побед` : 'Сетка на выбывание';
+  const title = bestOf > 1 ? `Сетка на выбывание · до ${Math.ceil(bestOf / 2)} побед` : 'Сетка на выбывание';
   return hl('section.kb-section', [hl('h2.kb-section__title', title), knockoutBracketView(bracket, results)]);
 };
