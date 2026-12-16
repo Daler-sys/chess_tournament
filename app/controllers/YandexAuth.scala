@@ -57,7 +57,7 @@ final class YandexAuth(env: Env, authC: => Auth, ws: StandaloneWSClient, cacheAp
           "response_type" -> "code",
           "client_id" -> clientId.getOrElse(""),
           "redirect_uri" -> callbackUrl,
-          "scope" -> "login:info,login:email",
+          "scope" -> "login:info login:email",
           "state" -> state,
           "code_challenge" -> YandexId.codeChallenge(verifier),
           "code_challenge_method" -> "S256"
