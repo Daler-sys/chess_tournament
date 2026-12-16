@@ -9,12 +9,11 @@ import play.api.libs.ws.JsonBodyReadables.*
 import play.api.libs.ws.StandaloneWSClient
 import play.api.mvc.*
 
-import lila.app.{ *, given }
+import lila.app.*
 import lila.core.config.CollName
 import lila.core.email.EmailAddress
 import lila.core.security.ClearPassword
 import lila.db.dsl.{ *, given }
-import lila.memo.CacheApi.*
 import lila.user.TotpSecret.verify
 import lila.user.{ TotpToken, User, UserName }
 

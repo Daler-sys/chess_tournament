@@ -8,14 +8,9 @@ import java.time.temporal.TemporalAdjusters
 import java.time.{ LocalDate, LocalDateTime, LocalTime }
 
 import lila.common.LilaScheduler
-import lila.core.i18n.Translator
 import lila.gathering.Condition
 
-final private class TournamentScheduler(tournamentRepo: TournamentRepo)(using
-    Executor,
-    Scheduler,
-    Translator
-):
+final private class TournamentScheduler(using Executor, Scheduler):
 
   // Taktikon does not run the official Lichess tournament programme
   // (hourly/daily/weekly/shield arenas). Keep the scheduler as a no-op

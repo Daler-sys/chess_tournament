@@ -4,7 +4,6 @@ import play.api.libs.json.Json
 
 import lila.app.UiEnv.{ *, given }
 import lila.app.mashup.Preload.Homepage
-import lila.core.perf.UserWithPerfs
 import lila.web.ui.lobby
 
 def home(homepage: Homepage)(using ctx: Context) =
@@ -32,7 +31,6 @@ def home(homepage: Homepage)(using ctx: Context) =
         description = trans.site.siteDescription.txt()
       )
     ):
-      given Option[UserWithPerfs] = homepage.me
       main(
         cls := List(
           "lobby" -> true,

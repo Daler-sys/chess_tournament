@@ -88,8 +88,6 @@ final class Env(
 
   lazy val getName = GetSwissName(cache.name)
 
-  private lazy val officialSchedule = wire[SwissOfficialSchedule]
-
   wire[SwissNotify]
 
   Bus.sub[lila.core.game.FinishGame]:
