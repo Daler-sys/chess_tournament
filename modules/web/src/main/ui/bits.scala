@@ -55,4 +55,4 @@ z-index: 99;
   )
 
   val logo = raw:
-    """<svg class="taktikon-logo-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#2b2b2b"/><path fill="#e0b34a" d="M14 18h36v9H38v24H26V27H14z"/></svg>"""
+    """<svg class="taktikon-logo-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#ffffff"/><path fill="#1e90ff" d="M14 18h36v9H38v24H26V27H14z"/></svg>"""

@@ -33,30 +33,15 @@ Allow: /game/export/gif/thumbnail/
     "short_name" -> net.siteName,
     "start_url" -> "/",
     "display" -> "standalone",
-    "background_color" -> "#161512",
-    "theme_color" -> "#161512",
+    "background_color" -> "#ffffff",
+    "theme_color" -> "#1e90ff",
     "description" -> "Тактикон — шахматы онлайн: турниры, задачи и анализ.",
     "icons" -> List(32, 64, 128, 192, 256, 512).map: size =>
       Json.obj(
-        "src" -> s"//${net.domain}/assets/logo/taktikon-favicon-$size.png",
+        "src" -> s"/assets/logo/taktikon-favicon-$size.png",
         "sizes" -> s"${size}x$size",
         "type" -> "image/png"
-      ),
-    "related_applications" -> Json.arr(
-      Json.obj(
-        "platform" -> "play",
-        "url" -> mobileAndroidUrl,
-        "id" -> mobileAndroidId
-      ),
-      Json.obj(
-        "platform" -> "itunes",
-        "url" -> mobileIosUrl
-      ),
-      Json.obj(
-        "platform" -> "ios",
-        "url" -> mobileIosUrl
       )
-    )
   )
 
   def appStoreUrl(using req: Req): Url =
