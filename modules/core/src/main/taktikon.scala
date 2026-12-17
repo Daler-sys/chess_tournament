@@ -27,7 +27,7 @@ object TaktikonBots:
     Bot(5, "Сфинкс Ричи", "richi"),
     Bot(6, "Максим", "maksim"),
     Bot(7, "Механический Турок", "turk"),
-    Bot(8, "Мяу-Тьюринг", "meow"),
+    Bot(8, "Кот Шабур", "meow"),
     // Fishnet currently maps both new names to its strongest supported level, 8.
     Bot(9, "EL BULLET", "extra"),
     Bot(10, "EL DRIFTO", "extra")

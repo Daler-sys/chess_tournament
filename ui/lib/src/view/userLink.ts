@@ -44,8 +44,8 @@ export const userLine = (u: Pick<AnyUser, 'line' | 'patronColor' | 'moderator'>)
     : undefined;
 
 export const userTitle = ({ title }: Pick<AnyUser, 'title'>): VNode | undefined =>
-  title
-    ? h('span.utitle', title === 'BOT' ? { attrs: { 'data-bot': true } } : {}, [title, '\xa0'])
+  title && title !== 'BOT'
+    ? h('span.utitle', [title, '\xa0'])
     : undefined;
 
 export const fullName = (u: AnyUser): MaybeVNodes => [userTitle(u), u.name, userFlair(u)];
